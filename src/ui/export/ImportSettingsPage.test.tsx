@@ -70,8 +70,18 @@ describe('Unreal 导入设置页', () => {
     expect(tablePicker.disabled).toBe(true);
 
     const pickers = screen.getAllByRole('button', { name: '选择文件夹…' }) as HTMLButtonElement[];
-    expect(pickers).toHaveLength(5);
+    expect(pickers).toHaveLength(6);
     for (const button of pickers) expect(button.disabled).toBe(true);
+  });
+
+  it('字体前缀只存根目录，族系文件夹按族系名拼在它下面', () => {
+    render(<Harness connection={makeConnection()} />);
+
+    const input = screen.getByLabelText('字体根目录') as HTMLInputElement;
+    expect(input.value).toBe('/Game/GameContent/Asset/Font');
+    expect(
+      screen.getByText(/\/Script\/Engine\.Font'\/Game\/GameContent\/Asset\/Font\/族系名\//),
+    ).toBeTruthy();
   });
 
   it('连上之后数据表下拉列出编辑器里的表，选中会自动填好文件夹', () => {

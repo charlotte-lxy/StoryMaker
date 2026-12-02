@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Project } from '../core/types';
+import { familyAssetPath } from '../core/font';
 import { createEmptyProject } from '../state/operations';
 import { FontEditor } from './FontEditor';
 import type { AssetLibrary } from './use-asset-library';
@@ -51,7 +52,7 @@ function lastProject(onChange: ReturnType<typeof vi.fn>): Project {
 function withFamily(): Project {
   const project = createEmptyProject();
   project.fontFamilies = [
-    { uid: 'family-1', name: '思源黑体', path: '/Game/GameContent/Asset/Font/思源黑体' },
+    { uid: 'family-1', name: '思源黑体' },
   ];
   project.fonts = [
     {
@@ -78,16 +79,15 @@ describe('字体模块', () => {
     expect(screen.getByText(/还没有字体族系/)).toBeTruthy();
   });
 
-  it('新建族系会写进项目，默认路径跟着族系名走', () => {
+  it('新建族系会写进项目，路径按字体根目录推算', () => {
     const { onChange } = renderEditor(createEmptyProject(), makeLibrary({ ok: true }).library);
 
     fireEvent.click(screen.getByText('＋ 新建字体族系'));
 
     const next = lastProject(onChange);
     expect(next.fontFamilies).toHaveLength(1);
-    expect(next.fontFamilies[0]?.path).toBe(
-      `/Game/GameContent/Asset/Font/${next.fontFamilies[0]?.name ?? ''}`,
-    );
+    expect(next.fontFolder).toBe('GameContent/Asset/Font');
+    expect(screen.getByText(/GameContent\/Asset\/Font/)).toBeTruthy();
   });
 
   it('往族系里导入字体后按原文件名记一行', async () => {
@@ -97,7 +97,7 @@ describe('字体模块', () => {
     });
     const project = createEmptyProject();
     project.fontFamilies = [
-      { uid: 'family-1', name: '思源黑体', path: '/Game/GameContent/Asset/Font/思源黑体' },
+      { uid: 'family-1', name: '思源黑体' },
     ];
     const { onChange } = renderEditor(project, library);
 
@@ -115,7 +115,7 @@ describe('字体模块', () => {
     });
   });
 
-  it('改族系名称会连默认路径一起改', () => {
+  it('改族系名称会连字体资产路径一起变', () => {
     const project = withFamily();
     const { onChange } = renderEditor(project, makeLibrary({ ok: true }).library);
 
@@ -125,7 +125,9 @@ describe('字体模块', () => {
 
     const next = lastProject(onChange);
     expect(next.fontFamilies[0]?.name).toBe('正文黑体');
-    expect(next.fontFamilies[0]?.path).toBe('/Game/GameContent/Asset/Font/正文黑体');
+    expect(familyAssetPath(next, '正文黑体')).toBe(
+      '/Game/GameContent/Asset/Font/正文黑体/F_正文黑体.F_正文黑体',
+    );
   });
 
   it('改字体显示名称会写回，并同步用着它的控件', () => {
@@ -159,7 +161,7 @@ describe('字体模块', () => {
   it('网页版（没有宿主）点添加字体只提示，不写项目', async () => {
     const project = createEmptyProject();
     project.fontFamilies = [
-      { uid: 'family-1', name: '思源黑体', path: '/Game/GameContent/Asset/Font/思源黑体' },
+      { uid: 'family-1', name: '思源黑体' },
     ];
     const { onChange } = renderEditor(project, undefined);
 

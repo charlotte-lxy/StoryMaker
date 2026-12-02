@@ -131,6 +131,7 @@ function makeProject(): Project {
     version: 1,
     textBoxes: [],
     fontFamilies: [],
+    fontFolder: '',
     fonts: [],
     expressions: [],
     name: '战斗测试',

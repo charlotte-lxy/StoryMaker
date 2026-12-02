@@ -4,7 +4,6 @@
  * 所以改显示名称时要把它一起改掉。
  */
 
-import { defaultFamilyPath } from '../core/font';
 import { newUid } from '../core/ids';
 import { DEFAULT_FONT_FAMILY } from '../core/textbox';
 import type { FontFamilyRow, FontRow, Project } from '../core/types';
@@ -24,9 +23,7 @@ export function fontsOf(project: Project): FontRow[] {
 export function addFontFamily(project: Project, name: string): Project {
   return mutate(project, (draft) => {
     const list = draft.fontFamilies ?? (draft.fontFamilies = []);
-    list.push({ uid: newUid(), name: uniqueFamilyName(list, name), path: '' });
-    const created = list[list.length - 1];
-    created.path = defaultFamilyPath(created.name);
+    list.push({ uid: newUid(), name: uniqueFamilyName(list, name) });
   });
 }
 
@@ -40,7 +37,7 @@ function uniqueFamilyName(list: readonly FontFamilyRow[], name: string): string 
   return `${base} ${n}`;
 }
 
-/** 改族系名称 / 存储路径；名称变了而路径还是默认值的话，路径跟着改 */
+/** 改族系名称 */
 export function updateFontFamily(
   project: Project,
   uid: string,
@@ -49,11 +46,14 @@ export function updateFontFamily(
   return mutate(project, (draft) => {
     const row = draft.fontFamilies?.find((item) => item.uid === uid);
     if (row === undefined) return;
-    const previousName = row.name;
-    const previousDefault = previousName === '' ? true : row.path === defaultFamilyPath(previousName);
     if (patch.name !== undefined) row.name = patch.name;
-    if (patch.path !== undefined) row.path = patch.path;
-    if (previousDefault && patch.name !== undefined) row.path = defaultFamilyPath(row.name);
+  });
+}
+
+/** 改字体根目录（相对 /Game，如 GameContent/Asset/Font） */
+export function updateFontFolder(project: Project, folder: string): Project {
+  return mutate(project, (draft) => {
+    draft.fontFolder = folder.trim().replace(/^\/?Game\//i, '').replace(/^\/+|\/+$/g, '');
   });
 }
 

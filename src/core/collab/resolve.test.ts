@@ -9,6 +9,7 @@ function makeProject(name = '测试项目'): Project {
     version: 1,
     textBoxes: [],
     fontFamilies: [],
+    fontFolder: '',
     fonts: [],
     expressions: [],
     name,

@@ -263,8 +263,6 @@ export interface FontFamilyRow {
   uid: string;
   /** 族系名，如「思源黑体」；字体子表的行名是「族系名-字体命名」 */
   name: string;
-  /** 这一类字体在 Unreal 里的文件夹，如 /Game/GameContent/Asset/Font/思源黑体 */
-  path: string;
 }
 
 /**
@@ -787,6 +785,12 @@ export interface Project {
    */
   fontFamilies: FontFamilyRow[];
   fonts: FontRow[];
+  /**
+   * 字体在 Unreal 里的根目录（相对 /Game），在前缀配置里配。
+   *
+   * 一个族系一个子文件夹：`<fontFolder>/<族系名>/F_<族系名>`。
+   */
+  fontFolder: string;
   /**
    * 界面配置，跟着项目文件走：换台机器、换个浏览器打开，看到的还是同样的界面。
    *

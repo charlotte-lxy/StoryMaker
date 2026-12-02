@@ -78,6 +78,7 @@ function makeProject(group: Partial<Group>): Project {
     version: 1,
     textBoxes: [],
     fontFamilies: [],
+    fontFolder: '',
     fonts: [],
     expressions: [],
     name: 'p',

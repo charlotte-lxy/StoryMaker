@@ -2104,6 +2104,7 @@ describe('战斗模块', () => {
       '属性表的 属性类',
       '武器表的 武器类',
       '特殊指令表的 Command类',
+      '字体表的 字体',
     ]);
     // 前缀区块排在数据表表格之后
     const table = document.querySelector('.battle-table') as HTMLElement;
@@ -2580,7 +2581,7 @@ describe('导出模块', () => {
 
     // 每一项前缀都有「选择文件夹…」，但没连编辑器时点不了
     const pickers = screen.getAllByRole('button', { name: '选择文件夹…' }) as HTMLButtonElement[];
-    expect(pickers).toHaveLength(5);
+    expect(pickers).toHaveLength(6);
     for (const button of pickers) expect(button.disabled).toBe(true);
   });
 

@@ -1664,6 +1664,55 @@ div.line-row.selected > .line-card {
   min-width: 300px;
 }
 
+/* 字体模块：每个族系一张卡片，卡片之间留出间距，别让上一张表贴住下一行标题 */
+.font-family {
+  margin-top: 18px;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel-2, rgba(255, 255, 255, 0.02));
+}
+
+.font-family-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.font-family-head .family-name {
+  flex: 1 1 200px;
+  min-width: 160px;
+}
+
+.font-family-paths {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 6px 0 4px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.font-family-paths code {
+  color: var(--text);
+  font-size: 12px;
+}
+
+.font-root-note {
+  margin: 8px 0 4px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.font-root-note code {
+  color: var(--text);
+}
+
+.font-table {
+  margin-top: 8px;
+}
+
 /* 角色预设「武器」列：一条武器一行，前面带编号（绑定关系里的下标就是它） */
 .weapon-list {
   display: flex;

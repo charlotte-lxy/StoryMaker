@@ -277,7 +277,7 @@ export function buildFontRows(project: Project): string[][] {
       const familyName = family?.name ?? '';
       // Unreal 里的写法：/Script/Engine.Font'/Game/…/F_族系.F_族系'
       const asset =
-        family === undefined ? '' : `/Script/Engine.Font'${familyAssetPath(family)}'`;
+        family === undefined ? '' : `/Script/Engine.Font'${familyAssetPath(project, family.name)}'`;
       return [fontRowId(familyName, font.fontName), asset, font.fontName];
     }),
   ];

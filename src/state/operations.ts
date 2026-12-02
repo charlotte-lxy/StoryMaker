@@ -14,6 +14,7 @@ import {
 import { EXPRESSION_IMAGE_CATEGORY, EXPRESSION_IMAGE_ROOT } from '../core/expression-images';
 import { WEAPON_ICON_CATEGORY, WEAPON_ICON_ROOT } from '../core/weapon-icons';
 import { defaultImageCategoryPath } from '../core/image-export';
+import { DEFAULT_FONT_FOLDER } from '../core/font';
 import { defaultSoundCategoryPath } from '../core/sound-export';
 import { defaultCommandDefs } from '../core/default-commands';
 import { EXPORT_SUBTABLES } from '../core/export-settings';
@@ -140,6 +141,7 @@ export function createEmptyProject(
     textBoxes: [createDefaultTextBox()],
     fontFamilies: [],
     fonts: [],
+    fontFolder: DEFAULT_FONT_FOLDER,
     ui: { theme },
     exportSettings: [],
     chapters: [

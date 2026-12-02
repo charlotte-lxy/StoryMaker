@@ -233,6 +233,7 @@ describe('导出：跳到首句与跳到段落', () => {
       version: 1,
       textBoxes: [],
       fontFamilies: [],
+      fontFolder: '',
       fonts: [],
       expressions: [],
       name: '跳转测试',
@@ -408,6 +409,7 @@ describe('导出：指令里指向对话行的目标翻译成对话 ID', () => {
       version: 1,
       textBoxes: [],
       fontFamilies: [],
+      fontFolder: '',
       fonts: [],
       expressions: [],
       name: '指令目标翻译',
@@ -526,6 +528,7 @@ describe('导出：特殊演出效果', () => {
       version: 1,
       textBoxes: [],
       fontFamilies: [],
+      fontFolder: '',
       fonts: [],
       expressions: [],
       name: '特殊演出效果',
@@ -618,6 +621,7 @@ describe('导出三张表', () => {
       version: 1,
       textBoxes: [],
       fontFamilies: [],
+      fontFolder: '',
       fonts: [],
       expressions: [],
       name: '测试项目',
@@ -895,7 +899,7 @@ describe('导出三张表', () => {
   it('文本框子表：子控件 ID 就是键，字体样式ID 写字体行名', () => {
     const project = makeProject();
     project.fontFamilies = [
-      { uid: 'fam1', name: '思源黑体', path: '/Game/GameContent/Asset/Font/思源黑体' },
+      { uid: 'fam1', name: '思源黑体' },
     ];
     project.fonts = [
       {
@@ -921,7 +925,7 @@ describe('导出三张表', () => {
   it('字体子表：行名是「族系-字体命名」，第二列指向族系里的 Font 资产', () => {
     const project = makeProject();
     project.fontFamilies = [
-      { uid: 'fam1', name: '思源黑体', path: '/Game/GameContent/Asset/Font/思源黑体' },
+      { uid: 'fam1', name: '思源黑体' },
     ];
     project.fonts = [
       {

@@ -1,18 +1,49 @@
-import type { FontFamilyRow, FontRow, Project } from './types';
+import type { FontRow, Project } from './types';
 
-/** 字体落在 UE 里的根目录：一个族系一个子文件夹，里面一个 Font 资产 */
-export const FONT_ROOT = '/Game/GameContent/Asset/Font';
+/**
+ * 字体在 UE 里的存放位置。
+ *
+ * 根目录在「导出 → Unreal 导入设置 → 前缀配置」里配（`project.fontFolder`，
+ * 相对 /Game，默认 `GameContent/Asset/Font`）。一个族系一个子文件夹：
+ *
+ *   <根目录>/<族系名>/F_<族系名>        ← 族系（UFont，CompositeFont 里挂字体样式）
+ *   <根目录>/<族系名>/<字体文件名>       ← 每个字体文件一个 FontFace 资产
+ */
 
-/** 族系的默认存储路径：根目录 / 族系名 */
-export function defaultFamilyPath(name: string): string {
-  return `${FONT_ROOT}/${name.trim()}`;
+/** 默认根目录（相对 /Game） */
+export const DEFAULT_FONT_FOLDER = 'GameContent/Asset/Font';
+
+/** 去掉开头的 /Game 与多余的斜杠，得到「相对 /Game」的那一段 */
+export function fontFolderOf(project: Project): string {
+  const raw = (project.fontFolder ?? '').trim();
+  const trimmed = raw
+    .replace(/^\/?Game\//i, '')
+    .replace(/^\/+|\/+$/g, '')
+    .trim();
+  return trimmed === '' ? DEFAULT_FONT_FOLDER : trimmed;
 }
 
-/** 族系对应的 Font 资产路径（导出字体子表第二列用） */
-export function familyAssetPath(family: FontFamilyRow): string {
-  const base = family.path.trim() === '' ? defaultFamilyPath(family.name) : family.path.trim();
-  const name = family.name.trim();
-  return `${base}/F_${name}.F_${name}`;
+/** 根目录的绝对路径，如 /Game/GameContent/Asset/Font */
+export function fontRootPath(project: Project): string {
+  return `/Game/${fontFolderOf(project)}`;
+}
+
+/** 某个族系所在的文件夹 */
+export function familyFolderPath(project: Project, familyName: string): string {
+  const name = familyName.trim();
+  return name === '' ? fontRootPath(project) : `${fontRootPath(project)}/${name}`;
+}
+
+/** 族系对应的 UFont 资产路径（导出字体子表第二列用） */
+export function familyAssetPath(project: Project, familyName: string): string {
+  const name = familyName.trim();
+  return `${familyFolderPath(project, name)}/F_${name}.F_${name}`;
+}
+
+/** 字体文件对应的 FontFace 资产路径（导入到 UE 时用） */
+export function fontFaceAssetPath(project: Project, familyName: string, faceName: string): string {
+  const face = faceName.trim();
+  return `${familyFolderPath(project, familyName)}/${face}.${face}`;
 }
 
 /** 字体子表的行名：族系名-字体命名 */

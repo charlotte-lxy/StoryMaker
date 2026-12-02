@@ -7,8 +7,10 @@ import {
   weaponClassName,
 } from '../../core/battle';
 import { EXPORT_SUBTABLES, folderFromAssetPath } from '../../core/export-settings';
+import { familyAssetPath, fontFolderOf } from '../../core/font';
 import { specialCommandClassName } from '../../core/special-commands';
 import { updateClassPrefix } from '../../state/battle-operations';
+import { updateFontFolder } from '../../state/font-operations';
 import {
   addExportSetting,
   removeExportSetting,
@@ -67,7 +69,7 @@ export function ImportSettingsPage({ project, onChange, connection }: Props) {
   const tables = connection.catalog?.dataTables ?? [];
 
   /** 正在为哪条前缀选文件夹；null 表示弹窗关着 */
-  const [pickingPrefix, setPickingPrefix] = useState<PrefixRow | 'specialCommand' | null>(null);
+  const [pickingPrefix, setPickingPrefix] = useState<PrefixRow | 'specialCommand' | 'font' | null>(null);
 
   const counts = new Map<string, number>();
   for (const row of rows) {
@@ -90,6 +92,9 @@ export function ImportSettingsPage({ project, onChange, connection }: Props) {
     const prefix = prefixFromFolder(folder);
     if (pickingPrefix === 'specialCommand') {
       onChange(updateSpecialCommandClassPrefix(project, prefix));
+    } else if (pickingPrefix === 'font') {
+      // 字体只存根目录（相对 /Game），族系文件夹在它下面按族系名建
+      onChange(updateFontFolder(project, folder));
     } else if (pickingPrefix !== null) {
       onChange(updateClassPrefix(project, pickingPrefix.key, prefix));
     }
@@ -99,9 +104,11 @@ export function ImportSettingsPage({ project, onChange, connection }: Props) {
   const currentPickFolder =
     pickingPrefix === 'specialCommand'
       ? folderOfPrefix(prefixValueOfSpecialCommand())
-      : pickingPrefix === null
-        ? ''
-        : folderOfPrefix(prefixValueOf(pickingPrefix));
+      : pickingPrefix === 'font'
+        ? `/Game/${fontFolderOf(project)}`
+        : pickingPrefix === null
+          ? ''
+          : folderOfPrefix(prefixValueOf(pickingPrefix));
 
   const renderPrefixRow = (label: string, value: string, sample: string, onPick: () => void) => (
     <tr key={label}>
@@ -282,6 +289,32 @@ export function ImportSettingsPage({ project, onChange, connection }: Props) {
               specialCommandClassName('SP_001'),
               () => setPickingPrefix('specialCommand'),
             )}
+            <tr key="font">
+              <td className="prefix-name">字体表的 字体</td>
+              <td>
+                <div className="prefix-cell">
+                  <input
+                    readOnly
+                    value={`/Game/${fontFolderOf(project)}`}
+                    placeholder="（还没选文件夹）"
+                    title={`/Game/${fontFolderOf(project)}`}
+                    aria-label="字体根目录"
+                  />
+                  <button
+                    type="button"
+                    className="mini"
+                    disabled={!connected}
+                    onClick={() => setPickingPrefix('font')}
+                  >
+                    选择文件夹…
+                  </button>
+                </div>
+                {!connected && <div className="hint">连接编辑器后才能选</div>}
+              </td>
+              <td className="prefix-sample" title="一个族系一个子文件夹，里面是 F_族系">
+                {`/Script/Engine.Font'${familyAssetPath(project, '族系名')}'`}
+              </td>
+            </tr>
           </tbody>
         </table>
       </div>

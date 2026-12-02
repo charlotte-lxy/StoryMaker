@@ -122,7 +122,7 @@ describe('文本框子模块', () => {
 
   it('字体下拉里能选到字体子模块导入的字体，只改台词控件', () => {
     const project = createEmptyProject();
-    project.fontFamilies = [{ uid: 'family-1', name: '思源黑体', path: '/Game/GameContent/Asset/Font/思源黑体' }];
+    project.fontFamilies = [{ uid: 'family-1', name: '思源黑体' }];
     project.fonts = [
       {
         uid: 'font-1',

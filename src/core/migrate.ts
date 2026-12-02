@@ -40,7 +40,6 @@ import { firstLineRef, groupUidOfFirstLine, makeLineId, newUid, renumberGroup, t
 import { collectRefMaps, collectRefUids } from './refs';
 import { DEFAULT_SPECIAL_COMMAND_CLASS_PREFIX } from './special-commands';
 import { createDefaultTextBox, nextTextBoxId, normalizeTextBoxes } from './textbox';
-import { defaultFamilyPath } from './font';
 import {
   type BattleData,
   type Chapter,
@@ -245,6 +244,7 @@ export function normalizeProject(input: unknown): NormalizeResult | null {
   const fontData = readFonts(project);
   project.fontFamilies = fontData.families;
   project.fonts = fontData.fonts;
+  project.fontFolder = asString(project.fontFolder).trim();
 
   // 导入设置同样是后加的：老项目里没有这栏
   const rawExportSettings: unknown = project.exportSettings;
@@ -1079,14 +1079,7 @@ function readFonts(project: Project): { families: FontFamilyRow[]; fonts: FontRo
   const rawFamilies: unknown = project.fontFamilies;
   const families = (Array.isArray(rawFamilies) ? rawFamilies : [])
     .filter(isRecord)
-    .map((row) => {
-      const name = asString(row.name).trim();
-      return {
-        uid: asUid(row.uid),
-        name,
-        path: asString(row.path).trim() === '' ? defaultFamilyPath(name) : asString(row.path).trim(),
-      };
-    })
+    .map((row) => ({ uid: asUid(row.uid), name: asString(row.name).trim() }))
     .filter((row) => row.name !== '');
 
   const rawFonts: unknown = project.fonts;
@@ -1110,11 +1103,7 @@ function readFonts(project: Project): { families: FontFamilyRow[]; fonts: FontRo
     // 老数据：没有族系，按字体自己的显示名称补一个
     let family = families.find((row) => row.name === font.name);
     if (family === undefined) {
-      family = {
-        uid: newUid(),
-        name: font.name,
-        path: defaultFamilyPath(font.name),
-      };
+      family = { uid: newUid(), name: font.name };
       families.push(family);
       familyByUid.set(family.uid, family);
     }
