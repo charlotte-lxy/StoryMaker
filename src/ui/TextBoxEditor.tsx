@@ -7,8 +7,6 @@ import {
   LINE_HEIGHT_MAX,
   LINE_HEIGHT_MIN,
   MIN_RECT_SIDE,
-  TEXT_BOX_CONTENTS,
-  TEXT_BOX_CONTENT_LABELS,
   TEXT_BOX_CONTROL_KINDS,
   TEXT_BOX_CONTROL_LABELS,
   TEXT_BOX_FONTS,
@@ -352,16 +350,14 @@ function RevealFields({
   };
   return (
     <>
-      {control.content === 'line' && (
-        <label className="textbox-check">
-          <input
-            type="checkbox"
-            checked={control.multiLine}
-            onChange={(event) => onChange({ multiLine: event.target.checked })}
-          />
-          允许多行（下一句接在下一行）
-        </label>
-      )}
+      <label className="textbox-check">
+        <input
+          type="checkbox"
+          checked={control.multiLine}
+          onChange={(event) => onChange({ multiLine: event.target.checked })}
+        />
+        允许多行（下一句接在下一行）
+      </label>
 
       <label className="field">
         <span>出现效果</span>
@@ -796,7 +792,7 @@ export function TextBoxEditor({ project, assets, onChange }: Props) {
                       }
                       const sample =
                         item.sampleText.trim() === ''
-                          ? item.content === 'speaker'
+                          ? item.kind === 'name'
                             ? '角色名'
                             : '这是一段示例台词。'
                           : item.sampleText;
@@ -804,7 +800,8 @@ export function TextBoxEditor({ project, assets, onChange }: Props) {
                         <div
                           key={item.uid}
                           className={layerClass(item)}
-                          data-content={item.content}
+                          data-kind={item.kind}
+                          data-content={item.kind === 'name' ? 'speaker' : 'line'}
                           style={{ ...layerStyle(item.rect), ...textStyle(item) }}
                           onPointerDown={(event) => beginDrag(item, 'move', 'n', event)}
                         >
@@ -969,6 +966,14 @@ export function TextBoxEditor({ project, assets, onChange }: Props) {
                 <p className="textbox-section-hint">这个文本框还没有控件，用上面的「添加控件」加一个。</p>
               ) : (
                 <>
+                  <label className="field">
+                    <span>子控件 ID（导出用的键，不能重名）</span>
+                    <input
+                      value={control.subId}
+                      onChange={(event) => patchControl({ subId: event.target.value })}
+                    />
+                  </label>
+
                   <div className="textbox-anchor">
                     <span>锚点（{ANCHOR_LABELS[anchorIndex(control.anchor)]}）</span>
                     <div className="textbox-anchor-grid" role="group" aria-label="锚点">
@@ -1090,43 +1095,29 @@ export function TextBoxEditor({ project, assets, onChange }: Props) {
                   {control.kind === 'text' && (
                     <>
                       <label className="field">
-                        <span>内容</span>
-                        <select
-                          value={control.content}
-                          onChange={(event) =>
-                            patchControl({
-                              content: event.target.value as TextBoxControl['content'],
-                            })
-                          }
-                        >
-                          {TEXT_BOX_CONTENTS.map((value) => (
-                            <option key={value} value={value}>
-                              {TEXT_BOX_CONTENT_LABELS[value]}
-                            </option>
-                          ))}
-                        </select>
+                        <span>示例文本</span>
+                        <textarea
+                          rows={3}
+                          value={control.sampleText}
+                          onChange={(event) => patchControl({ sampleText: event.target.value })}
+                        />
                       </label>
 
-                      {control.content === 'speaker' ? (
-                        <label className="field">
-                          <span>示例文本</span>
-                          <input
-                            value={control.sampleText}
-                            onChange={(event) => patchControl({ sampleText: event.target.value })}
-                          />
-                        </label>
-                      ) : (
-                        <label className="field">
-                          <span>示例文本</span>
-                          <textarea
-                            rows={3}
-                            value={control.sampleText}
-                            onChange={(event) => patchControl({ sampleText: event.target.value })}
-                          />
-                        </label>
-                      )}
-
                       <RevealFields control={control} onChange={patchControl} />
+                      <TextStyleFields control={control} fonts={fontNames} onChange={patchControl} />
+                    </>
+                  )}
+
+                  {control.kind === 'name' && (
+                    <>
+                      <label className="field">
+                        <span>示例文本</span>
+                        <input
+                          value={control.sampleText}
+                          onChange={(event) => patchControl({ sampleText: event.target.value })}
+                        />
+                      </label>
+
                       <TextStyleFields control={control} fonts={fontNames} onChange={patchControl} />
                     </>
                   )}

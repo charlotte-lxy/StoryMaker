@@ -162,13 +162,12 @@ type Phase = 'loading' | 'gate' | 'ready';
 type Module = ModuleId | 'character' | 'export' | 'settings';
 
 /** 剧情模块里的子模块：脚本（章节 / 段落 / 对话）/ 角色 / 文本框 */
-type StoryPage = 'script' | 'characters' | 'textbox' | 'fonts';
+type StoryPage = 'script' | 'characters' | 'textbox';
 
 const STORY_PAGES: { key: StoryPage; label: string }[] = [
   { key: 'script', label: '脚本' },
   { key: 'characters', label: '角色' },
   { key: 'textbox', label: '文本框' },
-  { key: 'fonts', label: '字体' },
 ];
 
 /**
@@ -1394,7 +1393,7 @@ export default function App() {
                 />
               )}
 
-              {storyActive && storySubPage === 'fonts' && (
+              {module === 'fonts' && (
                 <FontEditor
                   project={project}
                   assets={{ library: assetLibrary, host }}

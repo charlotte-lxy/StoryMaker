@@ -17,6 +17,7 @@ import {
 } from './ids';
 import {
   DIALOGUE_HEADER,
+  buildFontRows,
   buildItemRows,
   buildRows,
   buildTextBoxRows,
@@ -231,6 +232,7 @@ describe('导出：跳到首句与跳到段落', () => {
     return {
       version: 1,
       textBoxes: [],
+      fontFamilies: [],
       fonts: [],
       expressions: [],
       name: '跳转测试',
@@ -405,6 +407,7 @@ describe('导出：指令里指向对话行的目标翻译成对话 ID', () => {
     return {
       version: 1,
       textBoxes: [],
+      fontFamilies: [],
       fonts: [],
       expressions: [],
       name: '指令目标翻译',
@@ -522,6 +525,7 @@ describe('导出：特殊演出效果', () => {
     return {
       version: 1,
       textBoxes: [],
+      fontFamilies: [],
       fonts: [],
       expressions: [],
       name: '特殊演出效果',
@@ -613,6 +617,7 @@ describe('导出三张表', () => {
     return {
       version: 1,
       textBoxes: [],
+      fontFamilies: [],
       fonts: [],
       expressions: [],
       name: '测试项目',
@@ -842,15 +847,20 @@ describe('导出三张表', () => {
     project.textBoxes = [center, full];
 
     const rows = buildTextBoxRows(project);
-    expect(rows[0]).toEqual(['---', '文本框名称', '控件信息列表']);
+    expect(rows[0]).toEqual(['---', '文本框名称', '层级', '控件信息列表']);
     expect(rows[1]?.[0]).toBe('TB_Center');
     expect(rows[1]?.[1]).toBe('屏幕中间');
 
-    const cell = rows[1]?.[2] ?? '';
-    // 三个控件各一条，名字与类型照示例
-    expect(cell.startsWith('(("背景图", (类型="图片",')).toBe(true);
-    expect(cell).toContain('("人物名称", (类型="文本",内容="说话人名字",');
-    expect(cell).toContain('("台词", (类型="文本",内容="台词",');
+    expect(rows[1]?.[2]).toBe('0');
+
+    const cell = rows[1]?.[3] ?? '';
+    // 三个控件各一条，键是子控件 ID，类型照示例
+    expect(cell.startsWith('(("子控件1", (控件位置=(插槽锚点=')).toBe(true);
+    expect(cell).toContain('控件类型=图片');
+    expect(cell).toContain('("子控件2", (');
+    expect(cell).toContain('控件类型=角色名称');
+    expect(cell).toContain('("子控件3", (');
+    expect(cell).toContain('控件类型=台词');
     // 居中锚点 + 默认对齐 0.5/0.5：控件的中心正好落在画面中心，位置是 0
     expect(cell).toContain('插槽锚点=(Minimum=(X=0.500000,Y=0.500000),Maximum=(X=0.500000,Y=0.500000))');
     expect(cell).toContain('插槽位置=(X=0.000000,Y=0.000000)');
@@ -861,8 +871,11 @@ describe('导出三张表', () => {
     expect(cell).toContain('字体颜色=(R=1.000000,G=1.000000,B=1.000000,A=1.000000)');
 
     // 全拉伸：锚点满一圈，位置写左边距 / 上边距，大小写负数（-右边距 / -下边距）
-    const fullCell = rows[2]?.[2] ?? '';
-    expect(fullCell).toContain('("背景图", (类型="图片",插槽锚点=(Minimum=(X=0.000000,Y=0.000000),Maximum=(X=1.000000,Y=1.000000)),插槽位置=(X=192.000000,Y=216.000000),插槽大小=(X=-192.000000,Y=-324.000000),插槽对齐=(X=0.500000,Y=0.500000),背景图片ID="",字体样式="",字体大小=0.000000');
+    const fullCell = rows[2]?.[3] ?? '';
+    expect(fullCell).toContain(
+      '插槽锚点=(Minimum=(X=0.000000,Y=0.000000),Maximum=(X=1.000000,Y=1.000000)),插槽位置=(X=192.000000,Y=216.000000),插槽大小=(X=-192.000000,Y=-324.000000),插槽对齐=(X=0.500000,Y=0.500000)',
+    );
+    expect(fullCell).toContain('文本信息=(允许多行=False,字体样式ID="",字体大小=0.000000');
   });
 
   it('文本框子表：对齐改成左上（0,0）之后位置跟着变', () => {
@@ -874,9 +887,59 @@ describe('导出三张表', () => {
     row.controls[0].pivotY = 0;
     project.textBoxes = [row];
 
-    const cell = buildTextBoxRows(project)[1]?.[2] ?? '';
+    const cell = buildTextBoxRows(project)[1]?.[3] ?? '';
     expect(cell).toContain('插槽位置=(X=-480.000000,Y=-270.000000)');
     expect(cell).toContain('插槽对齐=(X=0.000000,Y=0.000000)');
+  });
+
+  it('文本框子表：子控件 ID 就是键，字体样式ID 写字体行名', () => {
+    const project = makeProject();
+    project.fontFamilies = [
+      { uid: 'fam1', name: '思源黑体', path: '/Game/GameContent/Asset/Font/思源黑体' },
+    ];
+    project.fonts = [
+      {
+        uid: 'f1',
+        familyUid: 'fam1',
+        name: '思源黑体粗',
+        fontName: 'Bold',
+        fileName: 'SourceHanSansCN-Bold.otf',
+      },
+    ];
+    const row = createDefaultTextBox('对话框', 'TB_对话');
+    row.controls[2].subId = '台词1';
+    row.controls[2].fontFamily = '思源黑体粗';
+    project.textBoxes = [row];
+
+    const cell = buildTextBoxRows(project)[1]?.[3] ?? '';
+    expect(cell).toContain('("台词1", (');
+    expect(cell).toContain('字体样式ID="思源黑体-Bold"');
+    expect(cell).toContain('行距=1.500000');
+    expect(cell).toContain('出现效果=立即');
+  });
+
+  it('字体子表：行名是「族系-字体命名」，第二列指向族系里的 Font 资产', () => {
+    const project = makeProject();
+    project.fontFamilies = [
+      { uid: 'fam1', name: '思源黑体', path: '/Game/GameContent/Asset/Font/思源黑体' },
+    ];
+    project.fonts = [
+      {
+        uid: 'f1',
+        familyUid: 'fam1',
+        name: '思源黑体粗',
+        fontName: 'Bold',
+        fileName: 'SourceHanSansCN-Bold.otf',
+      },
+    ];
+
+    const rows = buildFontRows(project);
+    expect(rows[0]).toEqual(['---', '字体族系', '字体命名']);
+    expect(rows[1]).toEqual([
+      '思源黑体-Bold',
+      "/Script/Engine.Font'/Game/GameContent/Asset/Font/思源黑体/F_思源黑体.F_思源黑体'",
+      'Bold',
+    ]);
   });
 
   it('文本框子表：图片写图片 ID，立绘弹窗写显示方式且不导出预览角色', () => {
@@ -890,9 +953,10 @@ describe('导出三张表', () => {
     portrait.portraits = [{ characterUid: 'ch1', expression: '开心' }];
     row.controls.push(portrait);
 
-    const cell = buildTextBoxRows(project)[1]?.[2] ?? '';
+    const cell = buildTextBoxRows(project)[1]?.[3] ?? '';
     expect(cell).toContain('背景图片ID="IMG_底"');
-    expect(cell).toContain('("立绘弹窗", (类型="立绘弹窗",显示方式="多张同时展示",');
+    expect(cell).toContain('控件类型=立绘');
+    expect(cell).toContain('立绘信息=(显示方式=多张同时展示,排列方式=控件填充)');
     expect(cell).not.toContain('ch1');
   });
 
@@ -1017,6 +1081,7 @@ describe('导出三张表', () => {
       '音频',
       '物品',
       '文本框',
+      '字体',
       'GASGameplayTags',
       'GAS属性',
       'GAS效果',

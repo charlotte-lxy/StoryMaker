@@ -40,9 +40,8 @@ function controlsOf(project: Project): TextBoxControl[] {
 }
 
 function controlByContent(project: Project, content: 'speaker' | 'line'): TextBoxControl {
-  const found = controlsOf(project).find(
-    (control) => control.kind === 'text' && control.content === content,
-  );
+  const kind = content === 'speaker' ? 'name' : 'text';
+  const found = controlsOf(project).find((control) => control.kind === kind);
   if (found === undefined) throw new Error(`没有 ${content} 控件`);
   return found;
 }
@@ -123,7 +122,16 @@ describe('文本框子模块', () => {
 
   it('字体下拉里能选到字体子模块导入的字体，只改台词控件', () => {
     const project = createEmptyProject();
-    project.fonts = [{ uid: 'font-1', name: '思源黑体', fileName: 'SourceHanSans.ttf' }];
+    project.fontFamilies = [{ uid: 'family-1', name: '思源黑体', path: '/Game/GameContent/Asset/Font/思源黑体' }];
+    project.fonts = [
+      {
+        uid: 'font-1',
+        familyUid: 'family-1',
+        name: '思源黑体',
+        fontName: 'Regular',
+        fileName: 'SourceHanSans.ttf',
+      },
+    ];
     const { onChange } = renderEditor(project);
     openControl('台词');
 
@@ -211,12 +219,13 @@ describe('文本框子模块', () => {
     expect(controlByContent(lastProject(onChange), 'line').lineHeight).toBe(2);
   });
 
-  it('人物名称控件改成台词内容之后，说话人名字就不显示了', () => {
-    const { onChange } = renderEditor();
+  it('人物名称控件没有「内容」下拉，只有字体类属性', () => {
+    renderEditor();
     openControl('人物名称');
 
-    fireEvent.change(screen.getByLabelText('内容'), { target: { value: 'line' } });
-    expect(controlsOf(lastProject(onChange))[1].content).toBe('line');
+    expect(screen.queryByLabelText('内容')).toBeNull();
+    expect(screen.getByLabelText('字体样式')).toBeTruthy();
+    expect(screen.queryByLabelText('出现效果')).toBeNull();
   });
 
   it('人物名称控件改字号只动它自己', () => {
@@ -410,6 +419,30 @@ describe('文本框子模块', () => {
     renderEditor(project);
     expect(screen.getByText(/还没有文本框/)).toBeTruthy();
     expect(screen.getByText('＋ 新建文本框')).toBeTruthy();
+  });
+
+  it('子控件 ID 能改，写回项目里那一个控件', () => {
+    const { onChange } = renderEditor();
+    openControl('台词');
+    fireEvent.change(screen.getByLabelText(/子控件 ID/), { target: { value: '台词1' } });
+    expect(controlByContent(lastProject(onChange), 'line').subId).toBe('台词1');
+  });
+
+  it('添加控件里有人物名称，加出来的是 name 控件', () => {
+    const { onChange } = renderEditor();
+    fireEvent.click(screen.getByText('＋ 人物名称'));
+    const added = controlsOf(lastProject(onChange)).at(-1);
+    expect(added?.kind).toBe('name');
+    expect(added?.name).toBe('人物名称 1');
+  });
+
+  it('人物名称控件只有字体类属性，没有出现效果与多行', () => {
+    renderEditor();
+    openControl('人物名称');
+    expect(screen.queryByText('出现效果')).toBeNull();
+    expect(screen.queryByText(/允许多行/)).toBeNull();
+    expect(screen.getByText('水平排列')).toBeTruthy();
+    expect(screen.getByText('垂直排列')).toBeTruthy();
   });
 });
 

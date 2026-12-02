@@ -23,9 +23,8 @@ function controlOf(row: TextBoxRow, uid: string): TextBoxControl {
 }
 
 function byContent(row: TextBoxRow, content: 'speaker' | 'line'): TextBoxControl {
-  const found = row.controls.find(
-    (control) => control.kind === 'text' && control.content === content,
-  );
+  const kind = content === 'speaker' ? 'name' : 'text';
+  const found = row.controls.find((control) => control.kind === kind);
   if (found === undefined) throw new Error(`没有 ${content} 控件`);
   return found;
 }
@@ -36,7 +35,7 @@ describe('文本框的操作', () => {
     const rows = textBoxesOf(project);
     expect(rows).toHaveLength(1);
     expect(rows[0].name).toBe('文本框 1');
-    expect(rows[0].controls.map((control) => control.kind)).toEqual(['image', 'text', 'text']);
+    expect(rows[0].controls.map((control) => control.kind)).toEqual(['image', 'name', 'text']);
   });
 
   it('新建按顺序编号，并在项目里追加', () => {
@@ -72,10 +71,10 @@ describe('文本框的操作', () => {
     const row = textBoxesOf(project)[0];
     const speaker = byContent(row, 'speaker');
     const line = byContent(row, 'line');
-    const next = setControlProps(project, row.uid, speaker.uid, { fontSize: 24, content: 'line' });
+    const next = setControlProps(project, row.uid, speaker.uid, { fontSize: 24, name: '改过的名字' });
     const updated = textBoxesOf(next)[0];
     expect(controlOf(updated, speaker.uid).fontSize).toBe(24);
-    expect(controlOf(updated, speaker.uid).content).toBe('line');
+    expect(controlOf(updated, speaker.uid).name).toBe('改过的名字');
     expect(controlOf(updated, line.uid).fontSize).toBe(line.fontSize);
   });
 
@@ -146,7 +145,7 @@ describe('文本框的操作', () => {
     const updated = textBoxesOf(next)[0];
     expect(updated.controls).toHaveLength(2);
     expect(updated.controls.map((control) => control.kind)).toEqual(['image', 'text']);
-    expect(updated.controls[1].content).toBe('line');
+    expect(updated.controls[1].kind).toBe('text');
   });
 
   it('记住上次选中的文本框，重复调用不产生新对象', () => {

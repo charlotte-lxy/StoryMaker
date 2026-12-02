@@ -23,9 +23,8 @@ import type { AnchorCell, TextBoxControl, TextBoxRow } from './types';
 const CELL: AnchorCell = { col: 0, row: 0 };
 
 function textControl(row: TextBoxRow, content: 'speaker' | 'line'): TextBoxControl {
-  const found = row.controls.find(
-    (control) => control.kind === 'text' && control.content === content,
-  );
+  const kind = content === 'speaker' ? 'name' : 'text';
+  const found = row.controls.find((control) => control.kind === kind);
   if (found === undefined) throw new Error(`没有 ${content} 文本控件`);
   return found;
 }
@@ -37,7 +36,7 @@ describe('文本框的默认值与归一化', () => {
     expect(row.layer).toBe(0);
     expect(row.rectSpace).toBe('canvas');
 
-    expect(row.controls.map((control) => control.kind)).toEqual(['image', 'text', 'text']);
+    expect(row.controls.map((control) => control.kind)).toEqual(['image', 'name', 'text']);
     expect(row.controls.map((control) => control.name)).toEqual(['背景图', '人物名称', '台词']);
     expect(new Set(row.controls.map((control) => control.uid)).size).toBe(3);
 
@@ -46,13 +45,13 @@ describe('文本框的默认值与归一化', () => {
     expect(image.anchor).toEqual(DEFAULT_ANCHOR);
     expect(image.imageUid).toBe('');
 
-    expect(speaker.content).toBe('speaker');
+    expect(speaker.kind).toBe('name');
     expect(speaker.sampleText).toBe('角色名');
     expect(speaker.fontFamily).toBe('微软雅黑');
     expect(speaker.fontSize).toBe(40);
     expect(speaker.color).toBe('#FFFFFF');
 
-    expect(line.content).toBe('line');
+    expect(line.kind).toBe('text');
     expect(line.sampleText).toBe('这是一段示例台词。');
     expect(line.fontSize).toBe(42);
     expect(line.align).toBe('left');
@@ -121,7 +120,7 @@ describe('文本框的默认值与归一化', () => {
     expect(rows[0].uid).toBe('tb1');
     expect(rows[0].name).toBe('旁白框');
     expect(rows[0].id).toBe('TB_1');
-    expect(rows[0].controls.map((control) => control.kind)).toEqual(['image', 'text', 'text']);
+    expect(rows[0].controls.map((control) => control.kind)).toEqual(['image', 'name', 'text']);
     expect(rows[0].controls[0].rect).toEqual({ x: 0.9, y: 0.9, w: 0.4, h: 0.4 });
     expect(textControl(rows[0], 'speaker').sampleText).toBe('角色名');
     expect(textControl(rows[0], 'line').align).toBe('center');
@@ -200,15 +199,13 @@ describe('文本框的默认值与归一化', () => {
           },
           {
             uid: 'c2',
-            kind: 'text',
-            content: 'speaker',
+            kind: 'name',
             color: '#fff',
             pivotX: 0.25,
           },
           {
             uid: 'c3',
             kind: 'text',
-            content: 'line',
             fontSize: 999,
             fontFamily: '黑体',
             sampleText: '示例',
@@ -252,7 +249,7 @@ describe('文本框的默认值与归一化', () => {
               { characterUid: '', expression: '' },
             ],
           },
-          { uid: 'c2', kind: 'video', content: 'speaker' },
+          { uid: 'c2', kind: 'video' },
         ],
       },
     ]);

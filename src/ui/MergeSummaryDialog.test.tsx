@@ -15,6 +15,7 @@ function makeProject(): Project {
   return {
     version: 1,
     textBoxes: [],
+    fontFamilies: [],
     fonts: [],
     expressions: [],
     name: '测试项目',

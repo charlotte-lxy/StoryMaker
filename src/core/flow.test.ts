@@ -48,6 +48,7 @@ function makeProject(chapters: Chapter[]): Project {
   return {
     version: 1,
     textBoxes: [],
+    fontFamilies: [],
     fonts: [],
     expressions: [],
     name: '流程测试',

@@ -515,18 +515,19 @@ function TextBoxLayer({
             </div>
           );
         }
-        const text = control.content === 'speaker' ? speaker : lines.join('\n');
+        const isSpeaker = control.kind === 'name';
+        const text = isSpeaker ? speaker : lines.join('\n');
         if (text === '') return null;
         return (
           <div
             key={control.uid}
             className="preview-textbox-text"
             data-kind={control.kind}
-            data-content={control.content}
+            data-content={isSpeaker ? 'speaker' : 'line'}
             style={{ ...rectStyle(control.rect), ...controlTextStyle(control) }}
           >
             <RevealText
-              lines={control.content === 'speaker' ? [speaker] : lines}
+              lines={isSpeaker ? [speaker] : lines}
               control={control}
               registerFinish={registerFinish}
             />

@@ -28,6 +28,7 @@ export const EXPORT_SUBTABLES = [
   '音频',
   '物品',
   '文本框',
+  '字体',
   'GASGameplayTags',
   'GAS属性',
   'GAS效果',

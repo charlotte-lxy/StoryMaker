@@ -574,7 +574,7 @@ describe('文本框：初始隐藏、自动弹出、清空与隐藏', () => {
     ]);
     const box = project.textBoxes[0];
     const lineControl = box.controls.find(
-      (control) => control.kind === 'text' && control.content === 'line',
+      (control) => control.kind === 'text',
     );
     if (lineControl === undefined) throw new Error('没有台词控件');
     lineControl.multiLine = true;

@@ -10,7 +10,6 @@ import type {
   TextBoxPortraitPreview,
   TextBoxReveal,
   TextBoxRow,
-  TextBoxTextContent,
   TextBoxVerticalAlign,
 } from './types';
 
@@ -105,20 +104,25 @@ export function nextTextBoxId(rows: readonly { id: string }[]): string {
   return `${TEXT_BOX_ID_PREFIX}${n}`;
 }
 
-/** 控件类型（「添加控件」里能选的三种） */
-export const TEXT_BOX_CONTROL_KINDS = ['image', 'text', 'portrait'] as const;
+/** 控件类型（「添加控件」里能选的四种） */
+export const TEXT_BOX_CONTROL_KINDS = ['image', 'text', 'portrait', 'name'] as const;
 export const TEXT_BOX_CONTROL_LABELS: Record<TextBoxControlKind, string> = {
   image: '图片',
   text: '文本',
   portrait: '立绘弹窗',
+  name: '人物名称',
 };
 
-/** 文本控件显示什么 */
-export const TEXT_BOX_CONTENTS = ['speaker', 'line'] as const;
-export const TEXT_BOX_CONTENT_LABELS: Record<TextBoxTextContent, string> = {
-  speaker: '说话人名字',
-  line: '台词',
-};
+/** 子控件 ID 的前缀：导出的键，同一个文本框里不能重名 */
+export const SUB_CONTROL_ID_PREFIX = '子控件';
+
+/** 生成一个还没被用掉的子控件 ID（子控件1、子控件2…） */
+export function nextSubControlId(controls: readonly { subId: string }[]): string {
+  const taken = new Set(controls.map((control) => control.subId.trim()));
+  let n = 1;
+  while (taken.has(`${SUB_CONTROL_ID_PREFIX}${n}`)) n += 1;
+  return `${SUB_CONTROL_ID_PREFIX}${n}`;
+}
 
 /** 立绘弹窗：单张 / 多张 */
 export const TEXT_BOX_PORTRAIT_MODES = ['single', 'multi'] as const;
@@ -127,14 +131,16 @@ export const TEXT_BOX_PORTRAIT_MODE_LABELS: Record<TextBoxPortraitMode, string> 
   multi: '多张同时展示',
 };
 
-/** 一个控件的默认值：三种控件共用这一套，各类型再覆盖自己那几项 */
+/** 一个控件的默认值：四种控件共用这一套，各类型再覆盖自己那几项 */
 export function createControlBase(
   rect: Rect,
   kind: TextBoxControlKind,
   name: string,
+  subId: string,
 ): TextBoxControl {
   return {
     uid: newUid(),
+    subId,
     kind,
     name,
     anchor: { ...DEFAULT_ANCHOR },
@@ -142,7 +148,6 @@ export function createControlBase(
     pivotX: DEFAULT_PIVOT,
     pivotY: DEFAULT_PIVOT,
     imageUid: '',
-    content: 'line',
     fontFamily: '',
     fontSize: 0,
     color: '#000000',
@@ -164,21 +169,24 @@ export function createControlBase(
 }
 
 /** 新建一个图片控件 */
-export function createImageControl(rect: Rect, name = '图片'): TextBoxControl {
-  return createControlBase(rect, 'image', name);
+export function createImageControl(
+  rect: Rect,
+  name = '图片',
+  subId = '子控件1',
+): TextBoxControl {
+  return createControlBase(rect, 'image', name, subId);
 }
 
-/** 新建一个文字控件：默认微软雅黑、白色，字号与示例文本传进来 */
+/** 新建一个文本控件（台词）：默认微软雅黑、白色 */
 export function createTextControl(
   rect: Rect,
-  content: TextBoxTextContent,
   fontSize: number,
   sampleText: string,
   name = '文本',
+  subId = '子控件1',
 ): TextBoxControl {
   return {
-    ...createControlBase(rect, 'text', name),
-    content,
+    ...createControlBase(rect, 'text', name, subId),
     fontFamily: DEFAULT_FONT_FAMILY,
     fontSize,
     color: DEFAULT_COLOR,
@@ -186,10 +194,29 @@ export function createTextControl(
   };
 }
 
-/** 新建一个立绘弹窗控件：默认单张，先给一行空的预览角色 */
-export function createPortraitControl(rect: Rect, name = '立绘弹窗'): TextBoxControl {
+/** 新建一个人物名称控件：显示说话人名字，只有字体类属性 */
+export function createNameControl(
+  rect: Rect,
+  name = '人物名称',
+  subId = '子控件1',
+): TextBoxControl {
   return {
-    ...createControlBase(rect, 'portrait', name),
+    ...createControlBase(rect, 'name', name, subId),
+    fontFamily: DEFAULT_FONT_FAMILY,
+    fontSize: 40,
+    color: DEFAULT_COLOR,
+    sampleText: '角色名',
+  };
+}
+
+/** 新建一个立绘弹窗控件：默认单张，先给一行空的预览角色 */
+export function createPortraitControl(
+  rect: Rect,
+  name = '立绘弹窗',
+  subId = '子控件1',
+): TextBoxControl {
+  return {
+    ...createControlBase(rect, 'portrait', name, subId),
     portraits: [{ characterUid: '', expression: '' }],
   };
 }
@@ -197,6 +224,7 @@ export function createPortraitControl(rect: Rect, name = '立绘弹窗'): TextBo
 /** 每种控件加进来时的默认位置：图片贴底部整条，文本在框里，立绘在画面中间 */
 export function defaultRectFor(kind: TextBoxControlKind): Rect {
   if (kind === 'image') return { ...DEFAULT_TEXT_BOX_RECT };
+  if (kind === 'name') return composeRect(DEFAULT_TEXT_BOX_RECT, DEFAULT_NAME_RECT);
   if (kind === 'text') return composeRect(DEFAULT_TEXT_BOX_RECT, DEFAULT_TEXT_RECT);
   return { x: 0.3, y: 0.08, w: 0.4, h: 0.84 };
 }
@@ -206,10 +234,12 @@ export function createControl(
   kind: TextBoxControlKind,
   rect: Rect,
   name: string,
+  subId = '子控件1',
 ): TextBoxControl {
-  if (kind === 'image') return createImageControl(rect, name);
-  if (kind === 'portrait') return createPortraitControl(rect, name);
-  return createTextControl(rect, 'line', 42, '这是一段示例台词。', name);
+  if (kind === 'image') return createImageControl(rect, name, subId);
+  if (kind === 'portrait') return createPortraitControl(rect, name, subId);
+  if (kind === 'name') return createNameControl(rect, name, subId);
+  return createTextControl(rect, 42, '这是一段示例台词。', name, subId);
 }
 
 /** 新控件的默认名字：同类型往后排（图片 1、文本 2…） */
@@ -234,14 +264,14 @@ export function createDefaultTextBox(name = '文本框 1', id = 'TB_1'): TextBox
     layer: DEFAULT_LAYER,
     rectSpace: 'canvas',
     controls: [
-      createImageControl(box, '背景图'),
-      createTextControl(composeRect(box, DEFAULT_NAME_RECT), 'speaker', 40, '角色名', '人物名称'),
+      createImageControl(box, '背景图', '子控件1'),
+      createNameControl(composeRect(box, DEFAULT_NAME_RECT), '人物名称', '子控件2'),
       createTextControl(
         composeRect(box, DEFAULT_TEXT_RECT),
-        'line',
         42,
         '这是一段示例台词。',
         '台词',
+        '子控件3',
       ),
     ],
   };
@@ -372,12 +402,18 @@ export function normalizeColor(value: unknown, fallback: string): string {
   return fallback;
 }
 
-function readControlKind(value: unknown, fallback: TextBoxControlKind): TextBoxControlKind {
-  return value === 'image' || value === 'text' || value === 'portrait' ? value : fallback;
-}
-
-function readContent(value: unknown, fallback: TextBoxTextContent): TextBoxTextContent {
-  return value === 'speaker' || value === 'line' ? value : fallback;
+function readControlKind(
+  value: unknown,
+  fallback: TextBoxControlKind,
+  content: unknown,
+): TextBoxControlKind {
+  if (value === 'image' || value === 'text' || value === 'portrait' || value === 'name') {
+    return value;
+  }
+  // 老项目里文本控件靠 content 分「说话人名字 / 台词」，现在拆成两种控件
+  if (content === 'speaker') return 'name';
+  // 认不出来的类型按文本处理
+  return value === undefined ? fallback : 'text';
 }
 
 function readPortraitMode(value: unknown, fallback: TextBoxPortraitMode): TextBoxPortraitMode {
@@ -396,14 +432,14 @@ function readControl(raw: unknown, fallback: TextBoxControl): TextBoxControl {
   const record = isRecord(raw) ? raw : {};
   return {
     uid: asString(record.uid, '') === '' ? newUid() : (record.uid as string),
-    kind: readControlKind(record.kind, fallback.kind),
+    subId: asString(record.subId, fallback.subId),
+    kind: readControlKind(record.kind, fallback.kind, record.content),
     name: asString(record.name, fallback.name),
     anchor: readAnchor(record.anchor),
     rect: clampRect(record.rect, fallback.rect),
     pivotX: readPivot(record.pivotX, fallback.pivotX),
     pivotY: readPivot(record.pivotY, fallback.pivotY),
     imageUid: asString(record.imageUid, fallback.imageUid),
-    content: readContent(record.content, fallback.content),
     fontFamily: asString(record.fontFamily, fallback.fontFamily),
     fontSize: asNumber(record.fontSize, fallback.fontSize),
     color: normalizeColor(record.color, fallback.color),
@@ -472,34 +508,33 @@ function readLegacyControls(raw: Record<string, unknown>, fallback: TextBoxRow):
   const sampleName = asString(raw.sampleName, '角色名');
   const sampleText = asString(raw.sampleText, '这是一段示例台词。');
   const fallbackImage = fallback.controls[0] ?? createImageControl(box);
-  const fallbackSpeaker = fallback.controls[1] ?? createTextControl(box, 'speaker', 40, sampleName);
-  const fallbackLine = fallback.controls[2] ?? createTextControl(box, 'line', 42, sampleText);
+  const fallbackSpeaker = fallback.controls[1] ?? createNameControl(box);
+  const fallbackLine = fallback.controls[2] ?? createTextControl(box, 42, sampleText);
 
   return [
     {
-      ...createImageControl(box, '背景图'),
+      ...createImageControl(box, '背景图', '子控件1'),
       anchor: readAnchor(anchorsRaw.bg),
       imageUid: asString(raw.imageUid, fallbackImage.imageUid),
     },
     {
-      ...createTextControl(
+      ...createNameControl(
         readPart(raw.nameRect, DEFAULT_NAME_RECT, fallbackSpeaker.rect),
-        'speaker',
-        40,
-        sampleName,
         '人物名称',
+        '子控件2',
       ),
       anchor: readAnchor(anchorsRaw.name),
       align,
       lineHeight,
+      sampleText: sampleName,
     },
     {
       ...createTextControl(
         readPart(raw.textRect, DEFAULT_TEXT_RECT, fallbackLine.rect),
-        'line',
         42,
         sampleText,
         '台词',
+        '子控件3',
       ),
       anchor: readAnchor(anchorsRaw.text),
       align,
@@ -546,6 +581,21 @@ export function normalizeTextBoxes(raw: unknown): TextBoxRow[] {
   for (const row of rows) {
     if (row.id !== '') continue;
     row.id = nextTextBoxId(rows);
+  }
+  // 子控件 ID 也是后加的：空着的、重名的按顺序补，导出时才不会互相覆盖
+  for (const row of rows) {
+    const seen = new Set<string>();
+    for (const control of row.controls) {
+      const id = control.subId.trim();
+      if (id !== '' && !seen.has(id)) {
+        control.subId = id;
+        seen.add(id);
+        continue;
+      }
+      const next = nextSubControlId(row.controls.map((item) => ({ subId: item.subId })));
+      control.subId = next;
+      seen.add(next);
+    }
   }
   return rows;
 }

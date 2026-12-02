@@ -67,10 +67,9 @@ import { characterIdOf, collectRefMaps, textBoxIdOf, type UidToId } from './refs
 import {
   anchorFraction,
   rectToSlot,
-  TEXT_BOX_CONTENT_LABELS,
-  TEXT_BOX_CONTROL_LABELS,
   TEXT_BOX_PORTRAIT_MODE_LABELS,
 } from './textbox';
+import { familyAssetPath, fontRowId, fontRowIdOfDisplayName } from './font';
 import type { Character, CommandDef, Group, Line, Project, StoryOption, TextBoxControl } from './types';
 
 export const DIALOGUE_SHEET = '对话';
@@ -117,8 +116,17 @@ export const STORY_CHARACTER_HEADER: readonly string[] = ['', '文本框', '显�
 /** 物品表：行名是物品 ID，两列文本都写本地化 key */
 export const ITEM_HEADER: readonly string[] = ['', '物品名称', '物品描述'];
 
-/** 文本框表：行名是文本框 ID，三个控件的属性照 `TB_文本框示例.csv` 写成一列 */
-export const TEXT_BOX_HEADER: readonly string[] = ['---', '文本框名称', '控件信息列表'];
+/** 文本框表：行名是文本框 ID，控件属性照 `TB_文本框示例.csv` 写成一列 */
+export const TEXT_BOX_HEADER: readonly string[] = [
+  '---',
+  '文本框名称',
+  '层级',
+  '控件信息列表',
+];
+
+/** 字体表：行名是「族系名-字体命名」，第二列是 UE 里的 Font 资产路径 */
+export const FONT_SHEET = '字体';
+export const FONT_HEADER: readonly string[] = ['---', '字体族系', '字体命名'];
 
 export interface ExportRowSets {
   dialogue: string[][];
@@ -241,9 +249,8 @@ export function buildItemRows(project: Project): string[][] {
 /**
  * 「文本框」子表：一个文本框一行，照 `TB_文本框示例.csv` 的写法。
  *
- * 控件按列表顺序各写一条：
- * `("控件名", (类型="图片|文本|立绘弹窗",插槽锚点=…,插槽位置=…,插槽大小=…,插槽对齐=…,背景图片ID="…",字体样式="…",字体大小=…,字体颜色=(R=…,G=…,B=…,A=…)))`。
- * 文本控件多一个 `内容="说话人名字|台词"`，立绘弹窗多一个 `显示方式="单张|多张"`。
+ * 行名是文本框 ID，第二列名称，第三列层级，第四列是控件列表：
+ * `("子控件ID", (控件位置=(插槽锚点=…,插槽位置=…,插槽大小=…,插槽对齐=…),控件类型=<图片|台词|立绘|角色名称>,文本信息=(…),立绘信息=(…),图片信息=(…)))`。
  * 锚点是 16 格锚点归一化，位置 / 大小是 1920×1080 设计稿像素，对齐是 0–1 的比例；
  * 拉伸方向按 UMG 的习惯，位置写左 / 上边距，大小写负数（-右边距 / -下边距）。
  */
@@ -254,13 +261,51 @@ export function buildTextBoxRows(project: Project): string[][] {
     ...project.textBoxes.map((row) => [
       row.id,
       row.name,
-      `(${row.controls.map((control) => controlTuple(control, idOf)).join(',')})`,
+      String(row.layer),
+      `(${row.controls.map((control) => controlTuple(project, control, idOf)).join(',')})`,
     ]),
   ];
 }
 
+/** 「字体」子表：一行一条字体，行名 = 族系名-字体命名 */
+export function buildFontRows(project: Project): string[][] {
+  const familyOf = new Map(project.fontFamilies.map((row) => [row.uid, row]));
+  return [
+    [...FONT_HEADER],
+    ...project.fonts.map((font) => {
+      const family = familyOf.get(font.familyUid);
+      const familyName = family?.name ?? '';
+      // Unreal 里的写法：/Script/Engine.Font'/Game/…/F_族系.F_族系'
+      const asset =
+        family === undefined ? '' : `/Script/Engine.Font'${familyAssetPath(family)}'`;
+      return [fontRowId(familyName, font.fontName), asset, font.fontName];
+    }),
+  ];
+}
+
+/** 一种控件类型在导出里的名字 */
+const CONTROL_TYPE_LABELS = {
+  image: '图片',
+  text: '台词',
+  portrait: '立绘',
+  name: '角色名称',
+} as const;
+
+/** 出现效果在导出里的名字；图片 / 立绘不参与出现效果，写 None */
+const REVEAL_EXPORT_LABELS = {
+  instant: '立即',
+  fade: '淡入淡出',
+  typewriter: '逐字',
+} as const;
+
+/** 立绘排列在导出里的名字 */
+const PORTRAIT_LAYOUT_EXPORT_LABELS = {
+  fill: '控件填充',
+  pack: '紧贴并排',
+} as const;
+
 /** 一个控件的属性元组 */
-function controlTuple(control: TextBoxControl, idOf: UidToId): string {
+function controlTuple(project: Project, control: TextBoxControl, idOf: UidToId): string {
   const { col, row: anchorRow } = control.anchor;
   const stretchX = col === 3;
   const stretchY = anchorRow === 3;
@@ -270,32 +315,44 @@ function controlTuple(control: TextBoxControl, idOf: UidToId): string {
   const anchorMaxY = stretchY ? 1 : anchorFraction(anchorRow);
 
   const slot = rectToSlot(control.rect, control.anchor, control.pivotX, control.pivotY);
-  const posX = slot.posX;
-  const posY = slot.posY;
-  const sizeX = slot.sizeX;
-  const sizeY = slot.sizeY;
 
-  const imageId = control.imageUid === '' ? '' : idOf.get(control.imageUid) ?? '';
-  const kind = TEXT_BOX_CONTROL_LABELS[control.kind];
-  const extra =
-    control.kind === 'text'
-      ? `内容="${TEXT_BOX_CONTENT_LABELS[control.content]}",`
-      : control.kind === 'portrait'
-        ? `显示方式="${TEXT_BOX_PORTRAIT_MODE_LABELS[control.portraitMode]}",`
-        : '';
+  const hasText = control.kind === 'text' || control.kind === 'name';
+  // 图片 / 立绘没有文字，数值一律写 0（Unreal 那边照读）
+  const number = (value: number): string => fixed6(hasText ? value : 0);
+  const textInfo =
+    `(允许多行=${control.kind === 'text' && control.multiLine ? 'True' : 'False'},` +
+    `字体样式ID="${hasText ? fontRowIdOfDisplayName(project, control.fontFamily) : ''}",` +
+    `字体大小=${number(control.fontSize)},` +
+    `字体颜色=${hasText ? colorLiteral(control.color) : EMPTY_COLOR},` +
+    `行距=${number(control.lineHeight)},` +
+    `出现效果=${hasText && control.kind === 'text' ? REVEAL_EXPORT_LABELS[control.reveal] : control.kind === 'name' ? '立即' : 'None'},` +
+    `速度=${number(control.typeSpeed)},` +
+    `标点停顿=${number(control.punctuationPause)},` +
+    `淡入时长=${number(control.fadeIn)},` +
+    `淡出时长=${number(control.fadeOut)})`;
+
+  const portraitInfo =
+    control.kind === 'portrait'
+      ? `(显示方式=${TEXT_BOX_PORTRAIT_MODE_LABELS[control.portraitMode]},排列方式=${PORTRAIT_LAYOUT_EXPORT_LABELS[control.portraitLayout]})`
+      : '(显示方式=None,排列方式=None)';
+
+  const imageInfo = `(背景图片ID="${control.kind === 'image' && control.imageUid !== '' ? idOf.get(control.imageUid) ?? '' : ''}")`;
+
   return (
-    `("${control.name.replace(/"/g, '')}", (类型="${kind}",` +
-    extra +
+    `("${control.subId.replace(/"/g, '')}", (控件位置=(` +
     `插槽锚点=(Minimum=(X=${fixed6(anchorMinX)},Y=${fixed6(anchorMinY)}),Maximum=(X=${fixed6(anchorMaxX)},Y=${fixed6(anchorMaxY)})),` +
-    `插槽位置=(X=${fixed6(posX)},Y=${fixed6(posY)}),` +
-    `插槽大小=(X=${fixed6(sizeX)},Y=${fixed6(sizeY)}),` +
-    `插槽对齐=(X=${fixed6(control.pivotX)},Y=${fixed6(control.pivotY)}),` +
-    `背景图片ID="${imageId}",` +
-    `字体样式="${control.fontFamily}",` +
-    `字体大小=${fixed6(control.fontSize)},` +
-    `字体颜色=${colorLiteral(control.color)}))`
+    `插槽位置=(X=${fixed6(slot.posX)},Y=${fixed6(slot.posY)}),` +
+    `插槽大小=(X=${fixed6(slot.sizeX)},Y=${fixed6(slot.sizeY)}),` +
+    `插槽对齐=(X=${fixed6(control.pivotX)},Y=${fixed6(control.pivotY)})),` +
+    `控件类型=${CONTROL_TYPE_LABELS[control.kind]},` +
+    `文本信息=${textInfo},` +
+    `立绘信息=${portraitInfo},` +
+    `图片信息=${imageInfo}))`
   );
 }
+
+/** 图片 / 立绘没有文字，颜色与各项数值一律写 0（Unreal 那边照读） */
+const EMPTY_COLOR = `(R=${fixed6(0)},G=${fixed6(0)},B=${fixed6(0)},A=${fixed6(0)})`;
 
 /** `#RRGGBB` → Unreal 的 `(R=…,G=…,B=…,A=…)`（0–1，6 位小数） */
 function colorLiteral(hex: string): string {
@@ -539,6 +596,7 @@ export function buildAllSheets(project: Project): ExportedSheet[] {
     { name: SOUND_SHEET, rows: buildSoundRows(project) },
     { name: ITEM_SHEET, rows: buildItemRows(project) },
     { name: TEXT_BOX_SHEET, rows: buildTextBoxRows(project) },
+    { name: FONT_SHEET, rows: buildFontRows(project) },
     // 战斗模块（GAS）七张表
     { name: GAMEPLAY_TAGS_SHEET, rows: battle.gameplayTags },
     { name: ATTRIBUTE_SHEET, rows: battle.attributes },

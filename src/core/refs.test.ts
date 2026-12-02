@@ -110,6 +110,7 @@ function makeProject(): Project {
   return {
     version: 1,
     textBoxes: [],
+    fontFamilies: [],
     fonts: [],
     expressions: [],
     name: '引用测试',
@@ -274,6 +275,7 @@ describe('读老项目时把引用换成 uid', () => {
     const result = normalizeProject({
       version: 1,
       textBoxes: [],
+      fontFamilies: [],
       fonts: [],
       expressions: [],
       name: '老项目',
@@ -355,6 +357,7 @@ describe('读老项目时把引用换成 uid', () => {
     const result = normalizeProject({
       version: 1,
       textBoxes: [],
+      fontFamilies: [],
       fonts: [],
       expressions: [],
       name: '老项目',

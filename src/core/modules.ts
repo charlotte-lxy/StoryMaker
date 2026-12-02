@@ -37,6 +37,7 @@ export const MODULES: readonly ModuleDef[] = [
   { id: 'images', label: '立绘', icon: '▣', engines: BOTH, order: 30 },
   { id: 'command', label: '条件与指令', icon: '⌘', engines: BOTH, required: true, order: 40 },
   { id: 'battle', label: '战斗', icon: '⚔', engines: ['unreal'], order: 50 },
+  { id: 'fonts', label: '字体', icon: '字', engines: BOTH, order: 55 },
   { id: 'locale', label: '本地化', icon: '文', engines: BOTH, required: true, order: 60 },
   { id: 'mcr_items', label: '物品（MCR）', icon: '◆', engines: ['godot'], order: 70 },
   { id: 'mcr_characters', label: '角色（MCR）', icon: '☺', engines: ['godot'], order: 72 },

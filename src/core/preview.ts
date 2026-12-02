@@ -192,7 +192,7 @@ function pushTextBoxLine(
   const box = previewTextBoxOf(project, textBoxUid);
   if (box === undefined) return stage;
   const multiLine = box.controls.some(
-    (control) => control.kind === 'text' && control.content === 'line' && control.multiLine,
+    (control) => control.kind === 'text' && control.multiLine,
   );
   return updateTextBox(stage, textBoxUid, (item) => ({
     ...item,

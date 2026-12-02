@@ -4,6 +4,7 @@ import {
   createDefaultTextBox,
   defaultRectFor,
   nextControlName,
+  nextSubControlId,
   nextTextBoxId,
 } from '../core/textbox';
 import type {
@@ -115,7 +116,7 @@ export function setControlAnchor(
   });
 }
 
-/** 「添加控件」：在控件列表末尾加一个，名字自动排（图片 1、文本 2…） */
+/** 「添加控件」：在控件列表末尾加一个，名字与子控件 ID 都自动排 */
 export function addControl(
   project: Project,
   textBoxUid: string,
@@ -125,7 +126,9 @@ export function addControl(
     const row = draft.textBoxes?.find((item) => item.uid === textBoxUid);
     if (row === undefined) return;
     const name = nextControlName(row.controls, kind);
-    row.controls.push(createControl(kind, defaultRectFor(kind), name));
+    row.controls.push(
+      createControl(kind, defaultRectFor(kind), name, nextSubControlId(row.controls)),
+    );
   });
 }
 

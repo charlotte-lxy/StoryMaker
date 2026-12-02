@@ -64,7 +64,7 @@ function option(uid: string, readableId: string, zh: string, nextId: string): St
 /** 第一个文本框里的台词控件：改出现效果 / 多行都落在它身上 */
 function lineControlOf(project: Project): TextBoxControl {
   const found = project.textBoxes?.[0]?.controls.find(
-    (control) => control.kind === 'text' && control.content === 'line',
+    (control) => control.kind === 'text',
   );
   if (found === undefined) throw new Error('没有台词控件');
   return found;

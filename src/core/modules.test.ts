@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { MODULES, engineOf, isModuleId, modulesForEngine, visibleModules } from './modules';
 
 describe('模块清单', () => {
-  it('老项目没有 engine 字段时按 Unreal 处理，侧边栏还是原来那八个模块', () => {
+  it('老项目没有 engine 字段时按 Unreal 处理，侧边栏是九个模块', () => {
     expect(engineOf({})).toBe('unreal');
     expect(modulesForEngine('unreal').map((item) => item.id)).toEqual([
       'story',
@@ -13,16 +13,18 @@ describe('模块清单', () => {
       'images',
       'command',
       'battle',
+      'fonts',
       'locale',
     ]);
   });
 
-  it('Godot 侧只给共用的五个模块加 MCR 的五张表', () => {
+  it('Godot 侧只给共用的六个模块加 MCR 的五张表', () => {
     expect(modulesForEngine('godot').map((item) => item.id)).toEqual([
       'story',
       'sounds',
       'images',
       'command',
+      'fonts',
       'locale',
       'mcr_items',
       'mcr_characters',

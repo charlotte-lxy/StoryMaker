@@ -130,6 +130,7 @@ function makeProject(): Project {
   return {
     version: 1,
     textBoxes: [],
+    fontFamilies: [],
     fonts: [],
     expressions: [],
     name: '战斗测试',

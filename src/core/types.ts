@@ -156,11 +156,8 @@ export type TextBoxVerticalAlign = 'top' | 'middle' | 'bottom';
 /** 出现效果：立即显示 / 淡入淡出 / 逐字打出来 */
 export type TextBoxReveal = 'instant' | 'fade' | 'typewriter';
 
-/** 控件类型：图片 / 文本 / 立绘弹窗 */
-export type TextBoxControlKind = 'image' | 'text' | 'portrait';
-
-/** 文本控件显示什么：说话人名字 / 台词 */
-export type TextBoxTextContent = 'speaker' | 'line';
+/** 控件类型：图片 / 文本（台词）/ 立绘弹窗 / 人物名称 */
+export type TextBoxControlKind = 'image' | 'text' | 'portrait' | 'name';
 
 /** 立绘弹窗：只显示最上面一张 / 所有弹出的立绘一起居中排开 */
 export type TextBoxPortraitMode = 'single' | 'multi';
@@ -184,6 +181,8 @@ export interface TextBoxPortraitPreview {
 export interface TextBoxControl {
   /** 控件自己的 uid：面板选中、拖拽、删除都靠它 */
   uid: string;
+  /** 子控件 ID：导出的键，文本框里不能重名 */
+  subId: string;
   kind: TextBoxControlKind;
   /** 控件名（只在编辑界面显示，也用于「图片 2」这种自动命名） */
   name: string;
@@ -196,9 +195,7 @@ export interface TextBoxControl {
   pivotY: number;
   /** 图片控件的图片：图片表那一行的 uid；空串 = 透明 */
   imageUid: string;
-  /** 文本控件显示说话人名字还是台词 */
-  content: TextBoxTextContent;
-  /** 字体样式（微软雅黑 / 黑体 / 宋体…） */
+  /** 字体样式：字体模块里那条字体的显示名称 */
   fontFamily: string;
   /** 字体大小：按 1920×1080 设计稿像素算，画布缩放时一起缩 */
   fontSize: number;
@@ -258,15 +255,32 @@ export interface TextBoxRow {
 }
 
 /**
- * 字体子模块的一行。
+ * 字体族系：一个字体族在 Unreal 里是一个 Font 资产（文件夹 + F_<族系名>）。
+ *
+ * 一个族系下面挂若干「字体命名」（Regular / Bold / Light…），每种一个字体文件。
+ */
+export interface FontFamilyRow {
+  uid: string;
+  /** 族系名，如「思源黑体」；字体子表的行名是「族系名-字体命名」 */
+  name: string;
+  /** 这一类字体在 Unreal 里的文件夹，如 /Game/GameContent/Asset/Font/思源黑体 */
+  path: string;
+}
+
+/**
+ * 字体模块的一行：某个族系下的一种字体（一个字体文件）。
  *
  * 文件放在素材文件夹的 Fonts/ 里，`fileName` 是带扩展名的文件名；
- * 界面上的下拉、导出的「字体样式」都写 `name`（显示名称）。
+ * 界面上的下拉、导出的「字体样式 ID」都用 `name`（显示名称）。
  */
 export interface FontRow {
   uid: string;
-  /** 显示名称：文本框字体下拉与导出「字体样式」都用它 */
+  /** 所属族系：FontFamilyRow 的 uid */
+  familyUid: string;
+  /** 显示名称：文本框字体下拉里显示的就是它 */
   name: string;
+  /** 字体命名：这个族系里的样式名，如 Bold / Regular，导出到「字体命名」列 */
+  fontName: string;
   /** Fonts/ 里的文件名（含扩展名） */
   fileName: string;
 }
@@ -767,10 +781,11 @@ export interface Project {
    */
   textBoxes: TextBoxRow[];
   /**
-   * 字体子模块：导入进来的字体文件（放素材文件夹的 Fonts/ 里）。
+   * 字体模块：字体族系 + 每个族系下的字体文件（文件放素材文件夹的 Fonts/ 里）。
    *
-   * 文本框里人物名称 / 台词控件的「字体样式」存的就是这里的显示名称。
+   * 文本框里文本 / 人物名称控件的「字体样式」存的是 `fonts` 里那条的显示名称。
    */
+  fontFamilies: FontFamilyRow[];
   fonts: FontRow[];
   /**
    * 界面配置，跟着项目文件走：换台机器、换个浏览器打开，看到的还是同样的界面。
@@ -804,6 +819,7 @@ export type ModuleId =
   | 'sounds'
   | 'images'
   | 'command'
+  | 'fonts'
   | 'locale'
   | 'items'
   | 'quests'
