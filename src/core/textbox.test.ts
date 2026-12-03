@@ -375,14 +375,14 @@ describe('锚点与像素数字的换算', () => {
     expect(next.h).toBeCloseTo(rect.h);
   });
 
-  it('拉伸锚点用边距算矩形，尺寸写负数（-右边距 / -下边距）', () => {
+  it('拉伸锚点用边距算矩形，尺寸是右侧 / 下侧边距（正数收在画面里）', () => {
     const anchor: AnchorCell = { col: 3, row: 3 };
     const next = slotToRect(
       {
         posX: 0.1 * CANVAS_WIDTH,
         posY: 0.2 * CANVAS_HEIGHT,
-        sizeX: -0.6 * CANVAS_WIDTH,
-        sizeY: -0.4 * CANVAS_HEIGHT,
+        sizeX: 0.6 * CANVAS_WIDTH,
+        sizeY: 0.4 * CANVAS_HEIGHT,
       },
       anchor,
       rect,
@@ -399,8 +399,8 @@ describe('锚点与像素数字的换算', () => {
       {
         posX: 0.6 * CANVAS_WIDTH,
         posY: 0.6 * CANVAS_HEIGHT,
-        sizeX: -0.6 * CANVAS_WIDTH,
-        sizeY: -0.6 * CANVAS_HEIGHT,
+        sizeX: 0.6 * CANVAS_WIDTH,
+        sizeY: 0.6 * CANVAS_HEIGHT,
       },
       anchor,
       rect,

@@ -320,7 +320,8 @@ export function isStretchY(anchor: AnchorCell): boolean {
  *
  * 不拉伸的锚点：`posX` / `posY` 是控件的对齐点相对锚点的偏移（对齐点由 pivot 决定），
  * `sizeX` / `sizeY` 是尺寸；拉伸的锚点：`posX` / `posY` 是左边距 / 上边距，
- * `sizeX` / `sizeY` 写负数表示右边距 / 下边距（跟 Unreal 的槽位一样）。
+ * `sizeX` / `sizeY` 是右边距 / 下边距（正数表示收在画面里，负数表示超出边缘，
+ * 跟 Unreal 的槽位一致）。
  */
 export interface SlotValues {
   posX: number;
@@ -347,8 +348,8 @@ export function rectToSlot(
     posY: isStretchY(anchor)
       ? top
       : top - anchorFraction(anchor.row) * CANVAS_HEIGHT + pivotY * height,
-    sizeX: isStretchX(anchor) ? -(CANVAS_WIDTH - left - width) : width,
-    sizeY: isStretchY(anchor) ? -(CANVAS_HEIGHT - top - height) : height,
+    sizeX: isStretchX(anchor) ? CANVAS_WIDTH - left - width : width,
+    sizeY: isStretchY(anchor) ? CANVAS_HEIGHT - top - height : height,
   };
 }
 
@@ -363,10 +364,10 @@ export function slotToRect(
   const stretchX = isStretchX(anchor);
   const stretchY = isStretchY(anchor);
   const width = stretchX
-    ? CANVAS_WIDTH - slot.posX + slot.sizeX
+    ? CANVAS_WIDTH - slot.posX - slot.sizeX
     : slot.sizeX;
   const height = stretchY
-    ? CANVAS_HEIGHT - slot.posY + slot.sizeY
+    ? CANVAS_HEIGHT - slot.posY - slot.sizeY
     : slot.sizeY;
   const x = stretchX
     ? slot.posX / CANVAS_WIDTH
