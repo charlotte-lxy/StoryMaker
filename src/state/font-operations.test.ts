@@ -7,6 +7,7 @@ import {
   addFontFamily,
   familiesOf,
   fontsOf,
+  moveFont,
   removeFont,
   removeFontFamily,
   updateFont,
@@ -54,6 +55,27 @@ describe('字体模块的操作', () => {
     project.textBoxes[0].controls[2].fontFamily = '黑体粗';
     const renamed = updateFont(project, fontUid, { name: '黑体粗体' });
     expect(renamed.textBoxes[0].controls[2].fontFamily).toBe('黑体粗体');
+  });
+
+  it('字体命名默认是 Default', () => {
+    const base = addFontFamily(createEmptyProject(), '黑体');
+    const familyUid = familiesOf(base)[0].uid;
+    const withFont = addFont(base, familyUid, '黑体粗', 'simhei.ttf');
+
+    expect(fontsOf(withFont)[0].fontName).toBe('Default');
+  });
+
+  it('能把字体挪到另一个族系，族系不存在时不动', () => {
+    const base = addFontFamily(addFontFamily(createEmptyProject(), '黑体'), '宋体');
+    const [first, second] = familiesOf(base);
+    const withFont = addFont(base, first.uid, '黑体粗', 'simhei.ttf');
+    const fontUid = fontsOf(withFont)[0].uid;
+
+    const moved = moveFont(withFont, fontUid, second.uid);
+    expect(fontsOf(moved)[0].familyUid).toBe(second.uid);
+
+    const untouched = moveFont(moved, fontUid, 'missing');
+    expect(fontsOf(untouched)[0].familyUid).toBe(second.uid);
   });
 
   it('删字体时，用着它的控件退回默认字体', () => {

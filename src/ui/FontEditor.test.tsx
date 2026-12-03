@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Project } from '../core/types';
 import { familyAssetPath } from '../core/font';
 import { createEmptyProject } from '../state/operations';
 import { FontEditor } from './FontEditor';
 import type { AssetLibrary } from './use-asset-library';
+
+beforeEach(() => {
+  localStorage.clear();
+});
 
 afterEach(cleanup);
 
@@ -48,18 +52,19 @@ function lastProject(onChange: ReturnType<typeof vi.fn>): Project {
   return onChange.mock.calls.at(-1)?.[0] as Project;
 }
 
-/** 一个有族系、两条字体的项目 */
-function withFamily(): Project {
+/** 两个族系、三条字体的项目（用来测拖拽换族系） */
+function withFamilies(): Project {
   const project = createEmptyProject();
   project.fontFamilies = [
     { uid: 'family-1', name: '思源黑体' },
+    { uid: 'family-2', name: '宋体' },
   ];
   project.fonts = [
     {
       uid: 'font-1',
       familyUid: 'family-1',
       name: '思源黑体',
-      fontName: 'Regular',
+      fontName: 'Default',
       fileName: 'SourceHanSans.ttf',
     },
     {
@@ -68,6 +73,13 @@ function withFamily(): Project {
       name: '宋体标题',
       fontName: 'Bold',
       fileName: 'b.ttf',
+    },
+    {
+      uid: 'font-3',
+      familyUid: 'family-2',
+      name: '宋体正文',
+      fontName: 'Default',
+      fileName: 'c.ttf',
     },
   ];
   return project;
@@ -90,15 +102,22 @@ describe('字体模块', () => {
     expect(screen.getByText(/GameContent\/Asset\/Font/)).toBeTruthy();
   });
 
-  it('往族系里导入字体后按原文件名记一行', async () => {
+  it('不再显示族系资产、存放文件夹与 UE 字体资产', () => {
+    renderEditor(withFamilies(), makeLibrary({ ok: true }).library);
+
+    expect(screen.queryByText(/族系资产/)).toBeNull();
+    expect(screen.queryByText(/存放文件夹/)).toBeNull();
+    expect(screen.queryByText('UE 字体资产')).toBeNull();
+    expect(screen.queryByText(/预览文字（每条/)).toBeNull();
+  });
+
+  it('往族系里导入字体后按原文件名记一行，字体命名默认 Default', async () => {
     const { library, upload } = makeLibrary({
       ok: true,
       filePath: 'C:\\StoryMakerData\\Asset\\Fonts\\思源黑体-Regular.ttf',
     });
     const project = createEmptyProject();
-    project.fontFamilies = [
-      { uid: 'family-1', name: '思源黑体' },
-    ];
+    project.fontFamilies = [{ uid: 'family-1', name: '思源黑体' }];
     const { onChange } = renderEditor(project, library);
 
     fireEvent.click(screen.getByText('＋ 添加字体'));
@@ -109,14 +128,14 @@ describe('字体模块', () => {
     expect(next.fonts).toHaveLength(1);
     expect(next.fonts[0]).toMatchObject({
       familyUid: 'family-1',
-      fontName: 'Regular',
+      fontName: 'Default',
       name: '思源黑体-Regular',
       fileName: '思源黑体-Regular.ttf',
     });
   });
 
   it('改族系名称会连字体资产路径一起变', () => {
-    const project = withFamily();
+    const project = withFamilies();
     const { onChange } = renderEditor(project, makeLibrary({ ok: true }).library);
 
     fireEvent.change(screen.getByLabelText('字体族系名称 family-1'), {
@@ -131,7 +150,7 @@ describe('字体模块', () => {
   });
 
   it('改字体显示名称会写回，并同步用着它的控件', () => {
-    const project = withFamily();
+    const project = withFamilies();
     const first = project.textBoxes[0];
     const textControl = first.controls.find((control) => control.kind === 'text');
     if (textControl !== undefined) textControl.fontFamily = '思源黑体';
@@ -148,21 +167,47 @@ describe('字体模块', () => {
     ).toBe('正文黑体');
   });
 
+  it('顶部预览文字改了之后，所有字体条目的预览都跟着换', () => {
+    renderEditor(withFamilies(), makeLibrary({ ok: true }).library);
+
+    expect(screen.getAllByText('这是字体预览 AaBbCc 0123')).toHaveLength(3);
+
+    fireEvent.change(screen.getByLabelText('预览文字'), { target: { value: '甲乙丙' } });
+
+    expect(screen.getAllByText('甲乙丙')).toHaveLength(3);
+    expect(screen.queryByText('这是字体预览 AaBbCc 0123')).toBeNull();
+  });
+
+  it('把字体拖到另一个族系上，就换成那个族系', () => {
+    const project = withFamilies();
+    const { onChange } = renderEditor(project, makeLibrary({ ok: true }).library);
+
+    const rows = screen.getAllByTitle('拖到别的族系上');
+    const target = document.querySelector('[data-family="family-2"]');
+    if (target === null) throw new Error('找不到第二个族系');
+
+    fireEvent.dragStart(rows[0] as HTMLElement);
+    fireEvent.dragOver(target);
+    fireEvent.drop(target);
+
+    const next = lastProject(onChange);
+    expect(next.fonts.find((row) => row.uid === 'font-1')?.familyUid).toBe('family-2');
+    expect(next.fonts.find((row) => row.uid === 'font-3')?.familyUid).toBe('family-2');
+  });
+
   it('删除字体就把那一行去掉', () => {
-    const project = withFamily();
+    const project = withFamilies();
     const { onChange } = renderEditor(project, makeLibrary({ ok: true }).library);
 
     fireEvent.click(screen.getAllByText('删除')[0]);
 
     const next = lastProject(onChange);
-    expect(next.fonts.map((row) => row.uid)).toEqual(['font-2']);
+    expect(next.fonts.map((row) => row.uid)).toEqual(['font-2', 'font-3']);
   });
 
   it('网页版（没有宿主）点添加字体只提示，不写项目', async () => {
     const project = createEmptyProject();
-    project.fontFamilies = [
-      { uid: 'family-1', name: '思源黑体' },
-    ];
+    project.fontFamilies = [{ uid: 'family-1', name: '思源黑体' }];
     const { onChange } = renderEditor(project, undefined);
 
     fireEvent.click(screen.getByText('＋ 添加字体'));

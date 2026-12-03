@@ -120,28 +120,29 @@ describe('文本框子模块', () => {
     expect(controlsOf(lastProject(onChange))[0].imageUid).toBe('img1');
   });
 
-  it('字体下拉里能选到字体子模块导入的字体，只改台词控件', () => {
+  it('字体下拉分两级：先选族系再选字体，只改台词控件', () => {
     const project = createEmptyProject();
     project.fontFamilies = [{ uid: 'family-1', name: '思源黑体' }];
     project.fonts = [
       {
         uid: 'font-1',
         familyUid: 'family-1',
-        name: '思源黑体',
-        fontName: 'Regular',
+        name: '黑体粗',
+        fontName: 'Default',
         fileName: 'SourceHanSans.ttf',
       },
     ];
     const { onChange } = renderEditor(project);
     openControl('台词');
 
-    const select = screen.getByLabelText('字体样式') as HTMLSelectElement;
-    expect([...select.options].map((option) => option.value)).toContain('思源黑体');
+    // 默认在内置字体这一组，看不到导入的字体
+    const style = screen.getByLabelText('字体样式') as HTMLSelectElement;
+    expect([...style.options].map((option) => option.value)).not.toContain('黑体粗');
 
-    fireEvent.change(select, { target: { value: '思源黑体' } });
-    const next = lastProject(onChange);
-    expect(controlByContent(next, 'line').fontFamily).toBe('思源黑体');
-    expect(controlByContent(next, 'speaker').fontFamily).toBe('微软雅黑');
+    fireEvent.change(screen.getByLabelText('字体族系'), { target: { value: 'family-1' } });
+    const afterFamily = lastProject(onChange);
+    expect(controlByContent(afterFamily, 'line').fontFamily).toBe('黑体粗');
+    expect(controlByContent(afterFamily, 'speaker').fontFamily).toBe('微软雅黑');
   });
 
   it('台词控件的允许多行与出现效果写回项目', () => {

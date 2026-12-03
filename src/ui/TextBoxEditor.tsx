@@ -42,7 +42,7 @@ import {
   textBoxesOf,
   updateTextBox,
 } from '../state/textbox-operations';
-import { fontsOf } from '../state/font-operations';
+import { familiesOf, fontsOf } from '../state/font-operations';
 import { ConfirmDialog } from './ConfirmDialog';
 import { characterAssetOf, imageAssetOf } from '../core/preview-assets';
 import { useAssetUrl } from './PreviewPlayer';
@@ -224,17 +224,21 @@ function PortraitPreview({
 /** 文本控件的字体样式：颜色、字号、字体、对齐、行距 */
 function TextStyleFields({
   control,
-  fonts,
+  groups,
   onChange,
 }: {
   control: TextBoxControl;
-  /** 字体子模块里导入的字体显示名称（排在内置字体后面） */
-  fonts: readonly string[];
+  /** 字体下拉的两级：第一级族系（第一个是内置字体），第二级是族系里的字体显示名称 */
+  groups: readonly { uid: string; label: string; fonts: readonly string[] }[];
   onChange: (patch: Partial<TextBoxControl>) => void;
 }): React.JSX.Element {
-  const builtin: string[] = [...TEXT_BOX_FONTS];
-  const options: string[] = [...builtin, ...fonts.filter((font) => !builtin.includes(font))];
-  const known = options.includes(control.fontFamily);
+  const group = groups.find((item) => item.fonts.includes(control.fontFamily));
+  const familyUid = group?.uid ?? '';
+  const options = group?.fonts ?? groups[0]?.fonts ?? [];
+  const pickFamily = (uid: string): void => {
+    const next = groups.find((item) => item.uid === uid);
+    onChange({ fontFamily: next?.fonts[0] ?? '' });
+  };
   return (
     <>
       <label className="field">
@@ -252,6 +256,21 @@ function TextStyleFields({
       </label>
 
       <label className="field">
+        <span>字体族系</span>
+        <select
+          aria-label="字体族系"
+          value={familyUid}
+          onChange={(event) => pickFamily(event.target.value)}
+        >
+          {groups.map((item) => (
+            <option key={item.uid} value={item.uid}>
+              {item.label}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label className="field">
         <span>字体样式</span>
         <select
           value={control.fontFamily}
@@ -263,7 +282,7 @@ function TextStyleFields({
               {font}
             </option>
           ))}
-          {control.fontFamily !== '' && !known && (
+          {control.fontFamily !== '' && !options.includes(control.fontFamily) && (
             <option value={control.fontFamily}>{control.fontFamily}</option>
           )}
         </select>
@@ -455,8 +474,18 @@ export function TextBoxEditor({ project, assets, onChange }: Props) {
     control !== undefined && control.portraits.length > 0
       ? control.portraits
       : [{ characterUid: '', expression: '' }];
-  /** 字体子模块里的显示名称，排在内置字体后面 */
-  const fontNames = fontsOf(project).map((row) => row.name.trim()).filter((name) => name !== '');
+  /** 字体下拉的两级：内置字体 + 字体模块里每个族系下的字体显示名称 */
+  const fontGroups = [
+    { uid: '', label: '内置字体', fonts: [...TEXT_BOX_FONTS] as string[] },
+    ...familiesOf(project).map((family) => ({
+      uid: family.uid,
+      label: family.name,
+      fonts: fontsOf(project)
+        .filter((row) => row.familyUid === family.uid)
+        .map((row) => row.name.trim())
+        .filter((name) => name !== ''),
+    })),
+  ];
 
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -1104,7 +1133,7 @@ export function TextBoxEditor({ project, assets, onChange }: Props) {
                       </label>
 
                       <RevealFields control={control} onChange={patchControl} />
-                      <TextStyleFields control={control} fonts={fontNames} onChange={patchControl} />
+                      <TextStyleFields control={control} groups={fontGroups} onChange={patchControl} />
                     </>
                   )}
 
@@ -1118,7 +1147,7 @@ export function TextBoxEditor({ project, assets, onChange }: Props) {
                         />
                       </label>
 
-                      <TextStyleFields control={control} fonts={fontNames} onChange={patchControl} />
+                      <TextStyleFields control={control} groups={fontGroups} onChange={patchControl} />
                     </>
                   )}
 

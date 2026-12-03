@@ -1685,18 +1685,23 @@ div.line-row.selected > .line-card {
   min-width: 160px;
 }
 
-.font-family-paths {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 6px 0 4px;
-  font-size: 12px;
-  color: var(--text-dim);
+/* 拖到别的族系上时，那张卡片整体高亮 */
+.font-family.drop {
+  border-color: var(--accent);
+  background: rgba(90, 150, 255, 0.12);
 }
 
-.font-family-paths code {
-  color: var(--text);
-  font-size: 12px;
+/* 字体行最左边的拖动把手：按住一行拖到别的族系 */
+.font-grip {
+  width: 28px;
+  text-align: center;
+  cursor: grab;
+  color: var(--text-dim);
+  user-select: none;
+}
+
+.font-preview-field {
+  max-width: 420px;
 }
 
 .font-root-note {

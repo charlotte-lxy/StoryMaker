@@ -69,13 +69,13 @@ export function removeFontFamily(project: Project, uid: string): Project {
   });
 }
 
-/** 加一条字体；名字空着时用文件名兜底，字体命名默认 Regular */
+/** 加一条字体；名字空着时用文件名兜底，字体命名默认 Default */
 export function addFont(
   project: Project,
   familyUid: string,
   name: string,
   fileName: string,
-  fontName = 'Regular',
+  fontName = 'Default',
 ): Project {
   return mutate(project, (draft) => {
     const fallback = fileName.replace(/\.[^.]+$/, '');
@@ -83,11 +83,21 @@ export function addFont(
       uid: newUid(),
       familyUid,
       name: name.trim() === '' ? fallback : name.trim(),
-      fontName: fontName.trim() === '' ? 'Regular' : fontName.trim(),
+      fontName: fontName.trim() === '' ? 'Default' : fontName.trim(),
       fileName,
     };
     const list = draft.fonts ?? (draft.fonts = []);
     list.push(row);
+  });
+}
+
+/** 把一条字体挪到另一个族系（字体模块里拖到别的族系上） */
+export function moveFont(project: Project, uid: string, familyUid: string): Project {
+  return mutate(project, (draft) => {
+    const row = draft.fonts?.find((item) => item.uid === uid);
+    if (row === undefined || row.familyUid === familyUid) return;
+    if (!(draft.fontFamilies ?? []).some((family) => family.uid === familyUid)) return;
+    row.familyUid = familyUid;
   });
 }
 

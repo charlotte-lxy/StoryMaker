@@ -11,7 +11,7 @@
 
 import { useState } from 'react';
 
-import { familyAssetPath, familyFolderPath, fontRootPath } from '../core/font';
+import { fontRootPath } from '../core/font';
 import type { HostApi } from '../core/host';
 import type { Project } from '../core/types';
 import {
@@ -19,6 +19,7 @@ import {
   addFontFamily,
   familiesOf,
   fontsOf,
+  moveFont,
   removeFont,
   removeFontFamily,
   updateFont,
@@ -27,6 +28,8 @@ import {
 import type { AssetLibrary } from './use-asset-library';
 
 const DEFAULT_SAMPLE = '这是字体预览 AaBbCc 0123';
+/** 预览文字只是界面状态，记在本机，不进项目文件 */
+const PREVIEW_KEY = 'storymaker.font-preview';
 
 export interface FontEditorProps {
   project: Project;
@@ -40,9 +43,12 @@ function fileNameOf(filePath: string): string {
   return index >= 0 ? filePath.slice(index + 1) : filePath;
 }
 
-/** 字体文件 → UE 里的 FontFace 资产名（去扩展名，和 UE 导入时一致） */
-function faceNameOf(fileName: string): string {
-  return fileName.replace(/\.[^.]+$/, '');
+function readPreview(): string {
+  try {
+    return localStorage.getItem(PREVIEW_KEY) ?? DEFAULT_SAMPLE;
+  } catch {
+    return DEFAULT_SAMPLE;
+  }
 }
 
 export function FontEditor({ project, assets, onChange }: FontEditorProps) {
@@ -50,11 +56,20 @@ export function FontEditor({ project, assets, onChange }: FontEditorProps) {
   const fonts = fontsOf(project);
   const library = assets?.library;
 
-  /** 每个字体演示用的样例文字（只是界面状态，不进项目文件） */
-  const [samples, setSamples] = useState<Record<string, string>>({});
+  /** 所有族系共用的预览文字（只是界面状态，不进项目文件） */
+  const [sample, setSample] = useState(readPreview);
   const [message, setMessage] = useState('');
+  const [dropFamily, setDropFamily] = useState('');
+  const [dragUid, setDragUid] = useState('');
 
-  const sampleOf = (uid: string): string => samples[uid] ?? DEFAULT_SAMPLE;
+  const changeSample = (text: string): void => {
+    setSample(text);
+    try {
+      localStorage.setItem(PREVIEW_KEY, text);
+    } catch {
+      // 存不了就算了，界面上照样能看
+    }
+  };
 
   const handleAddFont = async (familyUid: string): Promise<void> => {
     if (library === undefined) {
@@ -73,6 +88,12 @@ export function FontEditor({ project, assets, onChange }: FontEditorProps) {
     const fileName = fileNameOf(result.filePath ?? '');
     if (fileName === '') return;
     onChange(addFont(project, familyUid, fileName.replace(/\.[^.]+$/, ''), fileName));
+  };
+
+  const dropInto = (familyUid: string): void => {
+    if (dragUid !== '') onChange(moveFont(project, dragUid, familyUid));
+    setDragUid('');
+    setDropFamily('');
   };
 
   return (
@@ -99,6 +120,15 @@ export function FontEditor({ project, assets, onChange }: FontEditorProps) {
             <span className="hint">（在「导出 → Unreal 导入设置 → 前缀配置」里改）</span>
           </div>
 
+          <label className="field font-preview-field">
+            <span>预览文字（所有字体共用）</span>
+            <input
+              value={sample}
+              aria-label="预览文字"
+              onChange={(event) => changeSample(event.target.value)}
+            />
+          </label>
+
           {message !== '' && <div className="empty-state">{message}</div>}
 
           {families.length === 0 ? (
@@ -109,7 +139,21 @@ export function FontEditor({ project, assets, onChange }: FontEditorProps) {
             families.map((family) => {
               const own = fonts.filter((font) => font.familyUid === family.uid);
               return (
-                <section className="font-family" key={family.uid} data-family={family.uid}>
+                <section
+                  className={`font-family${dropFamily === family.uid ? ' drop' : ''}`}
+                  key={family.uid}
+                  data-family={family.uid}
+                  onDragOver={(event) => {
+                    if (dragUid === '') return;
+                    event.preventDefault();
+                    setDropFamily(family.uid);
+                  }}
+                  onDragLeave={() => setDropFamily('')}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    dropInto(family.uid);
+                  }}
+                >
                   <div className="font-family-head">
                     <input
                       className="family-name"
@@ -138,33 +182,35 @@ export function FontEditor({ project, assets, onChange }: FontEditorProps) {
                     </button>
                   </div>
 
-                  <div className="font-family-paths">
-                    <span>
-                      族系资产：<code>{familyAssetPath(project, family.name)}</code>
-                    </span>
-                    <span>
-                      存放文件夹：<code>{familyFolderPath(project, family.name)}</code>
-                    </span>
-                  </div>
-
                   {own.length === 0 ? (
                     <div className="empty-state">这个族系下还没有字体。</div>
                   ) : (
                     <table className="lines font-table">
                       <thead>
                         <tr>
+                          <th aria-label="拖动排序" />
                           <th>显示名称</th>
                           <th>字体命名</th>
                           <th>字体文件</th>
-                          <th>UE 字体资产</th>
-                          <th>预览文字</th>
                           <th>预览</th>
                           <th>操作</th>
                         </tr>
                       </thead>
                       <tbody>
                         {own.map((row) => (
-                          <tr className="line-row" key={row.uid}>
+                          <tr
+                            className="line-row"
+                            key={row.uid}
+                            draggable
+                            onDragStart={() => setDragUid(row.uid)}
+                            onDragEnd={() => {
+                              setDragUid('');
+                              setDropFamily('');
+                            }}
+                          >
+                            <td className="font-grip" title="拖到别的族系上">
+                              ⋮⋮
+                            </td>
                             <td>
                               <input
                                 value={row.name}
@@ -189,24 +235,7 @@ export function FontEditor({ project, assets, onChange }: FontEditorProps) {
                               <span className="hint">{row.fileName}</span>
                             </td>
                             <td>
-                              <span className="hint">{faceNameOf(row.fileName)}</span>
-                            </td>
-                            <td>
-                              <input
-                                value={sampleOf(row.uid)}
-                                aria-label={`预览文字 ${row.fileName}`}
-                                onChange={(event) =>
-                                  setSamples((current) => ({
-                                    ...current,
-                                    [row.uid]: event.target.value,
-                                  }))
-                                }
-                              />
-                            </td>
-                            <td>
-                              <span style={{ fontFamily: row.name, fontSize: 18 }}>
-                                {sampleOf(row.uid)}
-                              </span>
+                              <span style={{ fontFamily: row.name, fontSize: 18 }}>{sample}</span>
                             </td>
                             <td>
                               <button
