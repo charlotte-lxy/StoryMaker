@@ -28,22 +28,50 @@ export function fontRootPath(project: Project): string {
   return `/Game/${fontFolderOf(project)}`;
 }
 
+/**
+ * UE 的文件夹名 / 资产名不能带空格和括号（带了会被它自己改成别的名字，
+ * 我们拼出来的引用就对不上了），所以转成路径时统一换成下划线。
+ */
+export function assetNameOf(name: string): string {
+  return name
+    .trim()
+    .replace(/[\s\\/:*?"<>|()]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
 /** 某个族系所在的文件夹 */
 export function familyFolderPath(project: Project, familyName: string): string {
-  const name = familyName.trim();
+  const name = assetNameOf(familyName);
   return name === '' ? fontRootPath(project) : `${fontRootPath(project)}/${name}`;
+}
+
+/** 族系资产的包路径（导入时用，不带 `.F_xxx` 后缀） */
+export function familyPackagePath(project: Project, familyName: string): string {
+  const name = assetNameOf(familyName);
+  return `${familyFolderPath(project, name)}/F_${name}`;
 }
 
 /** 族系对应的 UFont 资产路径（导出字体子表第二列用） */
 export function familyAssetPath(project: Project, familyName: string): string {
-  const name = familyName.trim();
-  return `${familyFolderPath(project, name)}/F_${name}.F_${name}`;
+  const name = assetNameOf(familyName);
+  const packagePath = familyPackagePath(project, name);
+  return `${packagePath}.F_${name}`;
 }
 
-/** 字体文件对应的 FontFace 资产路径（导入到 UE 时用） */
+/** 字体文件对应的 FontFace 包路径（导入时用，不带 `.名字` 后缀） */
+export function fontFacePackagePath(
+  project: Project,
+  familyName: string,
+  faceName: string,
+): string {
+  const face = assetNameOf(faceName);
+  return `${familyFolderPath(project, familyName)}/${face}`;
+}
+
+/** 字体文件对应的 FontFace 资产路径（导出引用用） */
 export function fontFaceAssetPath(project: Project, familyName: string, faceName: string): string {
-  const face = faceName.trim();
-  return `${familyFolderPath(project, familyName)}/${face}.${face}`;
+  const face = assetNameOf(faceName);
+  return `${fontFacePackagePath(project, familyName, face)}.${face}`;
 }
 
 /** 字体子表的行名：族系名-字体命名 */

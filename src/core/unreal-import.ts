@@ -11,7 +11,7 @@
 import { toCsv } from './csv';
 import { buildAllSheets } from './export';
 import { dataTableRef } from './export-settings';
-import { familyFolderPath } from './font';
+import { familyPackagePath, fontFacePackagePath } from './font';
 import { collectExpressionImages } from './expression-images';
 import { imageAssetPath } from './image-export';
 import { soundAssetPath, soundPitchOf, soundVolumeOf } from './sound-export';
@@ -186,7 +186,6 @@ function collectFontTasks(project: Project): FontImportTask[] {
     if (family === undefined || fontName === '' || fileName === '') continue;
     // FontFace 资产名取字体文件的原文件名（不带扩展名）
     const faceName = fileName.replace(/\.[^.]+$/, '');
-    const folder = familyFolderPath(project, family.name);
     tasks.push({
       ownerUid: row.uid,
       familyUid: family.uid,
@@ -194,8 +193,8 @@ function collectFontTasks(project: Project): FontImportTask[] {
       fontName,
       label: `${family.name} / ${fontName}`,
       fileName,
-      faceAssetPath: `${folder}/${faceName}`,
-      fontAssetPath: `${folder}/F_${family.name.trim()}`,
+      faceAssetPath: fontFacePackagePath(project, family.name, faceName),
+      fontAssetPath: familyPackagePath(project, family.name),
     });
   }
 
