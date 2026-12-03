@@ -87,6 +87,37 @@ export interface UnrealImportAsset {
   pitch?: number;
 }
 
+/** 一个族系里的字体样式（Name 是 UE CompoundFont 里 TypefaceEntry 的 Name） */
+export interface UnrealImportFontEntry {
+  fontName: string;
+  /** FontFace 资产包路径 */
+  faceAssetPath: string;
+}
+
+/** 一个要导入的字体文件 */
+export interface UnrealImportFontFile {
+  /** 本地字体文件（素材文件夹 Fonts 里） */
+  sourcePath: string;
+  faceAssetPath: string;
+  /** 改过名字的字体：先把 UE 里旧 FontFace 改名到新路径 */
+  previousAssetPath?: string;
+}
+
+/** 一个族系的导入任务：导入变化的 FontFace，再用全部字体样式重写族系资产 */
+export interface UnrealImportFontFamily {
+  familyName: string;
+  /** 族系 UFont 资产包路径 */
+  fontAssetPath: string;
+  /** 界面显示用 */
+  label: string;
+  /** 这个族系里所有字体样式（含这次不导的），用来重写 CompoundFont */
+  entries: UnrealImportFontEntry[];
+  /** 这次真正要导入的字体文件 */
+  imports: UnrealImportFontFile[];
+  /** 导入成功后要记「已导入」的字体行 uid */
+  ownerUids: string[];
+}
+
 export interface UnrealImportRequest {
   /** 目标 Unreal 项目的 .uproject 路径 */
   uprojectPath: string;
@@ -95,6 +126,7 @@ export interface UnrealImportRequest {
     tables: Array<{ label: string; assetPath: string; csvText: string }>;
     images: UnrealImportAsset[];
     sounds: UnrealImportAsset[];
+    fonts: UnrealImportFontFamily[];
   };
 }
 
@@ -107,12 +139,12 @@ export interface UnrealImportReport {
   items: UnrealImportItem[];
   /** 素材阶段成功导入的条目 uid，用来更新「已导入」标记 */
   importedOwnerUids: string[];
-  counts: { tables: number; images: number; sounds: number };
+  counts: { tables: number; images: number; sounds: number; fonts: number };
 }
 
 /** 导入进度：界面按它画进度条 */
 export interface UnrealImportProgress {
-  phase: 'assets' | 'tables';
+  phase: 'assets' | 'fonts' | 'tables';
   /** 当前第几项（从 1 开始） */
   current: number;
   total: number;

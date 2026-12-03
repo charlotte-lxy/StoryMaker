@@ -4,6 +4,7 @@ import {
   buildUnrealImportPlan,
   packagePathOf,
   resolveImportAssets,
+  resolveImportFonts,
 } from './unreal-import';
 import { createEmptyProject } from '../state/operations';
 import type { Project } from './types';
@@ -159,5 +160,63 @@ describe('把素材对到实际文件上', () => {
       'image',
     );
     expect(result.ready.map((item) => item.id)).toEqual(['A', 'B']);
+  });
+});
+
+describe('字体', () => {
+  function withFonts(): Project {
+    const project = createEmptyProject();
+    project.fontFamilies = [
+      { uid: 'f1', name: 'SourceHanSansCN' },
+      { uid: 'f2', name: 'YouShe' },
+    ];
+    project.fonts = [
+      {
+        uid: 'font-1',
+        familyUid: 'f1',
+        name: '思源黑体',
+        fontName: 'Bold',
+        fileName: 'SourceHanSansCN-Bold.ttf',
+      },
+      { uid: 'font-2', familyUid: 'f1', name: '空字体', fontName: '', fileName: 'x.ttf' },
+      { uid: 'font-3', familyUid: 'f9', name: '缺失族系', fontName: 'Default', fileName: 'y.ttf' },
+      { uid: 'font-4', familyUid: 'f1', name: '没文件', fontName: 'Light', fileName: '' },
+    ];
+    return project;
+  }
+
+  it('按族系与字体命名拼出 FontFace / Font 资产路径，缺族系或空命名的跳过', () => {
+    const plan = buildUnrealImportPlan(withFonts());
+    expect(plan.fonts).toHaveLength(1);
+    expect(plan.fonts[0]).toMatchObject({
+      ownerUid: 'font-1',
+      familyUid: 'f1',
+      familyName: 'SourceHanSansCN',
+      fontName: 'Bold',
+      label: 'SourceHanSansCN / Bold',
+      fileName: 'SourceHanSansCN-Bold.ttf',
+      faceAssetPath: '/Game/GameContent/Asset/Font/SourceHanSansCN/SourceHanSansCN-Bold',
+      fontAssetPath: '/Game/GameContent/Asset/Font/SourceHanSansCN/F_SourceHanSansCN',
+    });
+  });
+
+  it('按文件名对到素材文件上，大小写不敏感，找不到的进 missing', () => {
+    const result = resolveImportFonts(buildUnrealImportPlan(withFonts()).fonts, [
+      {
+        fileName: 'sourcehansanscn-bold.TTF',
+        filePath: 'C:\\素材\\Fonts\\SourceHanSansCN-Bold.ttf',
+        size: 2048,
+        mtimeMs: 1000,
+      },
+    ]);
+    expect(result.ready).toHaveLength(1);
+    expect(result.ready[0].filePath).toBe('C:\\素材\\Fonts\\SourceHanSansCN-Bold.ttf');
+    expect(result.missing).toEqual([]);
+  });
+
+  it('素材文件夹里没有这个字体文件时，missing 里放族系 / 字体命名', () => {
+    const result = resolveImportFonts(buildUnrealImportPlan(withFonts()).fonts, []);
+    expect(result.ready).toEqual([]);
+    expect(result.missing).toEqual(['SourceHanSansCN / Bold']);
   });
 });

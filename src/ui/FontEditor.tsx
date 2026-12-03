@@ -201,15 +201,23 @@ export function FontEditor({ project, assets, onChange }: FontEditorProps) {
                           <tr
                             className="line-row"
                             key={row.uid}
-                            draggable
-                            onDragStart={() => setDragUid(row.uid)}
                             onDragEnd={() => {
                               setDragUid('');
                               setDropFamily('');
                             }}
                           >
-                            <td className="font-grip" title="拖到别的族系上">
-                              ⋮⋮
+                            <td className="font-grip">
+                              <span
+                                className="font-grip-handle"
+                                draggable
+                                title="按住拖动，放到别的族系上"
+                                onDragStart={(event) => {
+                                  event.dataTransfer.effectAllowed = 'move';
+                                  setDragUid(row.uid);
+                                }}
+                              >
+                                ⋮⋮
+                              </span>
                             </td>
                             <td>
                               <input

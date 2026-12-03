@@ -136,6 +136,7 @@ function makeUnreal(overrides: Partial<UnrealApi> = {}): UnrealApi {
         tables: request.plan.tables.length,
         images: request.plan.images.length,
         sounds: request.plan.sounds.length,
+        fonts: request.plan.fonts.length,
       },
     })),
     onImportProgress: vi.fn(() => () => undefined),
@@ -227,7 +228,7 @@ describe('导出到 UE 弹窗', () => {
           { kind: 'image' as const, label: 'SCE_Black', ok: false, detail: '导入没有产出资产' },
         ],
         importedOwnerUids: [],
-        counts: { tables: 1, images: 1, sounds: 0 },
+        counts: { tables: 1, images: 1, sounds: 0, fonts: 0 },
       })),
     });
     renderDialog({ unreal, library: makeLibrary([assetFile('SCE_Black.png', 'image')]) });

@@ -11,6 +11,7 @@
 import { toCsv } from './csv';
 import { buildAllSheets } from './export';
 import { dataTableRef } from './export-settings';
+import { familyFolderPath } from './font';
 import { collectExpressionImages } from './expression-images';
 import { imageAssetPath } from './image-export';
 import { soundAssetPath, soundPitchOf, soundVolumeOf } from './sound-export';
@@ -44,6 +45,26 @@ export interface UnrealImportPlan {
   tables: TableImportTask[];
   images: AssetImportTask[];
   sounds: AssetImportTask[];
+  fonts: FontImportTask[];
+}
+
+/** 一个字体：落到 UE 里是族系 `<根目录>/<族系名>/F_<族系名>` 下的一条字体样式 */
+export interface FontImportTask {
+  /** 字体行的 uid，导入成功后按它记「已导入」 */
+  ownerUid: string;
+  familyUid: string;
+  /** 族系名（也是 UE 里那个文件夹名与 F_ 资产名） */
+  familyName: string;
+  /** 字体命名：UE CompoundFont 里 TypefaceEntry 的 Name，也是字体子表第三列 */
+  fontName: string;
+  /** 界面显示用：族系 / 字体命名 */
+  label: string;
+  /** 素材文件夹 Fonts 里的文件名（带扩展名） */
+  fileName: string;
+  /** FontFace 资产包路径 */
+  faceAssetPath: string;
+  /** 族系 UFont 资产包路径 */
+  fontAssetPath: string;
 }
 
 /** 素材文件夹里的一个文件，只需要判定要用的那几项 */
@@ -153,6 +174,34 @@ function collectSoundTasks(project: Project): AssetImportTask[] {
   return tasks;
 }
 
+/** 字体：族系里一条字体落到 UE 里是一个 FontFace，外加族系那个 UFont 资产 */
+function collectFontTasks(project: Project): FontImportTask[] {
+  const families = new Map(project.fontFamilies.map((row) => [row.uid, row]));
+  const tasks: FontImportTask[] = [];
+
+  for (const row of project.fonts) {
+    const family = families.get(row.familyUid);
+    const fontName = row.fontName.trim();
+    const fileName = row.fileName.trim();
+    if (family === undefined || fontName === '' || fileName === '') continue;
+    // FontFace 资产名取字体文件的原文件名（不带扩展名）
+    const faceName = fileName.replace(/\.[^.]+$/, '');
+    const folder = familyFolderPath(project, family.name);
+    tasks.push({
+      ownerUid: row.uid,
+      familyUid: family.uid,
+      familyName: family.name,
+      fontName,
+      label: `${family.name} / ${fontName}`,
+      fileName,
+      faceAssetPath: `${folder}/${faceName}`,
+      fontAssetPath: `${folder}/F_${family.name.trim()}`,
+    });
+  }
+
+  return tasks;
+}
+
 /**
  * 把项目整理成一份导入计划。
  *
@@ -180,6 +229,7 @@ export function buildUnrealImportPlan(project: Project): UnrealImportPlan {
     tables,
     images: collectImageTasks(project),
     sounds: collectSoundTasks(project),
+    fonts: collectFontTasks(project),
   };
 }
 
@@ -187,8 +237,7 @@ export function buildUnrealImportPlan(project: Project): UnrealImportPlan {
  * 把计划里的素材对到素材文件夹里的实际文件上。
  *
  * 同一个 ID 有多个文件时用第一个（按文件名排序），并记进 `duplicates` 提示用户去删。
- */
-export function resolveImportAssets(
+ */export function resolveImportAssets(
   tasks: readonly AssetImportTask[],
   byId: ReadonlyMap<string, readonly MaterialFileRef[]>,
   kind: 'image' | 'sound',
@@ -220,4 +269,48 @@ export function resolveImportAssets(
   }
 
   return { ready, missing, duplicates };
+}
+
+/** 素材文件夹里的一个字体文件 */
+export interface FontFileRef {
+  fileName: string;
+  filePath: string;
+  size: number;
+  mtimeMs: number;
+}
+
+/** 解析出来的、真的可以导的一个字体 */
+export interface ResolvedImportFont extends FontImportTask, FontFileRef {}
+
+export interface ResolvedFonts {
+  /** 素材文件夹 Fonts 里有对应文件的，按计划顺序 */
+  ready: ResolvedImportFont[];
+  /** 计划里有、但 Fonts 里找不到文件的（显示成「族系 / 字体命名」） */
+  missing: string[];
+}
+
+/**
+ * 把计划里的字体对到素材文件夹 Fonts 里的实际文件上。
+ *
+ * 字体按文件名匹配（字体保留原文件名，不按 ID 改名），大小写不同也算没对上——
+ * 宁可提示去改文件名，也不要猜着导错字体。
+ */
+export function resolveImportFonts(
+  tasks: readonly FontImportTask[],
+  files: readonly FontFileRef[],
+): ResolvedFonts {
+  const byName = new Map(files.map((file) => [file.fileName.toLowerCase(), file]));
+  const ready: ResolvedImportFont[] = [];
+  const missing: string[] = [];
+
+  for (const task of tasks) {
+    const file = byName.get(task.fileName.toLowerCase());
+    if (file === undefined) {
+      missing.push(task.label);
+      continue;
+    }
+    ready.push({ ...task, ...file });
+  }
+
+  return { ready, missing };
 }

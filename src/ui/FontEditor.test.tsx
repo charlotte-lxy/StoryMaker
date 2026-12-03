@@ -182,17 +182,33 @@ describe('字体模块', () => {
     const project = withFamilies();
     const { onChange } = renderEditor(project, makeLibrary({ ok: true }).library);
 
-    const rows = screen.getAllByTitle('拖到别的族系上');
+    const rows = screen.getAllByTitle('按住拖动，放到别的族系上');
     const target = document.querySelector('[data-family="family-2"]');
     if (target === null) throw new Error('找不到第二个族系');
 
-    fireEvent.dragStart(rows[0] as HTMLElement);
-    fireEvent.dragOver(target);
-    fireEvent.drop(target);
+    const dataTransfer = { effectAllowed: '', setData: vi.fn(), getData: vi.fn() };
+    fireEvent.dragStart(rows[0] as HTMLElement, { dataTransfer });
+    fireEvent.dragOver(target, { dataTransfer });
+    fireEvent.drop(target, { dataTransfer });
 
     const next = lastProject(onChange);
     expect(next.fonts.find((row) => row.uid === 'font-1')?.familyUid).toBe('family-2');
     expect(next.fonts.find((row) => row.uid === 'font-3')?.familyUid).toBe('family-2');
+  });
+
+  it('从行的其他位置拖不会换族系，只有左侧拖动条能拖', () => {
+    const project = withFamilies();
+    const { onChange } = renderEditor(project, makeLibrary({ ok: true }).library);
+
+    const nameInput = screen.getAllByDisplayValue('宋体标题')[0] as HTMLElement;
+    const target = document.querySelector('[data-family="family-2"]');
+    if (target === null) throw new Error('找不到第二个族系');
+
+    fireEvent.dragStart(nameInput);
+    fireEvent.dragOver(target);
+    fireEvent.drop(target);
+
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it('删除字体就把那一行去掉', () => {

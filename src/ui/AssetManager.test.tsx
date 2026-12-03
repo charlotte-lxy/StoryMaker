@@ -43,7 +43,7 @@ function makeUnreal(overrides: Partial<UnrealApi> = {}): UnrealApi {
       stopped: true,
       items: [],
       importedOwnerUids: [],
-      counts: { tables: 0, images: 0, sounds: 0 },
+      counts: { tables: 0, images: 0, sounds: 0, fonts: 0 },
     })),
     pickUproject: vi.fn(async () => null),
     pickAssetFolder: vi.fn(async () => null),

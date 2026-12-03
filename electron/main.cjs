@@ -414,6 +414,7 @@ ipcMain.handle('unreal:import', async (event, request) => {
       tables: request.plan.tables ?? [],
       images: request.plan.images ?? [],
       sounds: request.plan.sounds ?? [],
+      fonts: request.plan.fonts ?? [],
     };
 
     const onProgress = (progress) => {

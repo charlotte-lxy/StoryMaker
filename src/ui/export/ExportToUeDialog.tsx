@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type {
   HostApi,
   UnrealImportAsset,
+  UnrealImportFontFamily,
   UnrealImportProgress,
   UnrealImportReport,
 } from '../../core/host';
@@ -17,7 +18,9 @@ import {
 import {
   buildUnrealImportPlan,
   resolveImportAssets,
+  resolveImportFonts,
   type ResolvedImportAsset,
+  type ResolvedImportFont,
 } from '../../core/unreal-import';
 import type { Project } from '../../core/types';
 import { loadImportMarkers, mergeImportMarkers } from '../../state/import-markers';
@@ -36,10 +39,11 @@ interface Props {
 
 type ImportMode = 'changes' | 'all';
 
-const KIND_LABELS: Record<'table' | 'image' | 'sound', string> = {
+const KIND_LABELS: Record<'table' | 'image' | 'sound' | 'font', string> = {
   table: '数据表',
   image: '图片',
   sound: '音效',
+  font: '字体',
 };
 
 function toRequestAssets(
@@ -81,9 +85,31 @@ export function ExportToUeDialog({ project, prefs, host, library, connection, on
     [plan.sounds, library.byId],
   );
 
+  // 字体按文件名对：字体保留原文件名，不走「ID 改名」那一套
+  const fontFiles = useMemo(() => {
+    const files: { fileName: string; filePath: string; size: number; mtimeMs: number }[] = [];
+    for (const list of library.byId.values()) {
+      for (const file of list) {
+        if (file.kind !== 'font') continue;
+        files.push({
+          fileName: file.fileName,
+          filePath: file.filePath,
+          size: file.size,
+          mtimeMs: file.mtimeMs,
+        });
+      }
+    }
+    return files;
+  }, [library.byId]);
+  const fontResolved = useMemo(
+    () => resolveImportFonts(plan.fonts, fontFiles),
+    [plan.fonts, fontFiles],
+  );
+
   const markers = useMemo(() => loadImportMarkers(folder), [folder, markerVersion]);
   const imageRecords = useMemo(() => pickKind(markers, 'image'), [markers]);
   const soundRecords = useMemo(() => pickKind(markers, 'sound'), [markers]);
+  const fontRecords = useMemo(() => pickKind(markers, 'font'), [markers]);
 
   const imageChanges = useMemo(
     () => classifyAssets(imageResolved.ready, imageRecords),
@@ -92,6 +118,10 @@ export function ExportToUeDialog({ project, prefs, host, library, connection, on
   const soundChanges = useMemo(
     () => classifyAssets(soundResolved.ready, soundRecords),
     [soundResolved.ready, soundRecords],
+  );
+  const fontChanges = useMemo(
+    () => classifyAssets(fontCandidates(fontResolved.ready), fontRecords),
+    [fontResolved.ready, fontRecords],
   );
 
   useEffect(() => {
@@ -111,12 +141,22 @@ export function ExportToUeDialog({ project, prefs, host, library, connection, on
   const connected = connection.status === 'online';
   const canImport = connected && unreal !== undefined && !running;
   const hasChanges =
-    candidatesToImport(imageChanges).length + candidatesToImport(soundChanges).length > 0;
+    candidatesToImport(imageChanges).length +
+      candidatesToImport(soundChanges).length +
+      candidatesToImport(fontChanges).length >
+    0;
 
   const start = async (mode: ImportMode): Promise<void> => {
     if (unreal === undefined) return;
     const images = mode === 'all' ? imageResolved.ready : candidatesToImport(imageChanges);
     const sounds = mode === 'all' ? soundResolved.ready : candidatesToImport(soundChanges);
+    const fontPicked =
+      mode === 'all'
+        ? fontResolved.ready
+        : fontResolved.ready.filter((item) =>
+            candidatesToImport(fontChanges).some((candidate) => candidate.ownerUid === item.ownerUid),
+          );
+    const fontPlans = planFontFamilies(plan.fonts, fontPicked, previousPathsOf(fontChanges));
 
     setRunning(true);
     setReport(null);
@@ -132,13 +172,29 @@ export function ExportToUeDialog({ project, prefs, host, library, connection, on
           })),
           images: toRequestAssets(images, previousPathsOf(imageChanges)),
           sounds: toRequestAssets(sounds, previousPathsOf(soundChanges)),
+          fonts: fontPlans,
         },
       });
       setReport(response);
 
       const byOwner = resolvedByOwner(imageResolved.ready, soundResolved.ready);
+      const fontByOwner = new Map(fontResolved.ready.map((item) => [item.ownerUid, item]));
       const records: ImportedAssetRecord[] = [];
       for (const ownerUid of response.importedOwnerUids) {
+        const font = fontByOwner.get(ownerUid);
+        if (font !== undefined) {
+          records.push({
+            ownerUid: font.ownerUid,
+            id: faceNameOf(font.faceAssetPath),
+            assetPath: font.faceAssetPath,
+            kind: 'font',
+            filePath: font.filePath,
+            size: font.size,
+            mtimeMs: font.mtimeMs,
+            importedAt: new Date().toISOString(),
+          });
+          continue;
+        }
         const file = byOwner.get(ownerUid);
         if (file === undefined) continue;
         records.push({
@@ -162,7 +218,7 @@ export function ExportToUeDialog({ project, prefs, host, library, connection, on
         stopped: true,
         items: [],
         importedOwnerUids: [],
-        counts: { tables: 0, images: 0, sounds: 0 },
+        counts: { tables: 0, images: 0, sounds: 0, fonts: 0 },
         message: error instanceof Error ? error.message : String(error),
       });
     } finally {
@@ -229,6 +285,21 @@ export function ExportToUeDialog({ project, prefs, host, library, connection, on
                   )}
                 </td>
               </tr>
+              <tr>
+                <th>字体</th>
+                <td>
+                  {folder === '' ? (
+                    <span className="hint">没配素材文件夹，这次不导字体</span>
+                  ) : (
+                    <MaterialSummary
+                      total={fontResolved.ready.length}
+                      missing={fontResolved.missing.length}
+                      duplicates={0}
+                      changes={fontChanges}
+                    />
+                  )}
+                </td>
+              </tr>
             </tbody>
           </table>
 
@@ -245,7 +316,9 @@ export function ExportToUeDialog({ project, prefs, host, library, connection, on
             <button type="button" disabled={!canImport} onClick={() => void start('all')}>
               全量导入
             </button>
-            <span className="hint">先导素材、全部成功后才导数据表；素材有一个失败就停下。</span>
+            <span className="hint">
+              先导素材，全部成功后再导字体与数据表；字体失败只记一条，不影响数据表。
+            </span>
           </div>
 
           {running && (
@@ -261,7 +334,7 @@ export function ExportToUeDialog({ project, prefs, host, library, connection, on
               {report.message !== undefined && <div className="field-error">{report.message}</div>}
               <div className="hint">
                 提交了 {report.counts.tables} 张表、{report.counts.images} 张图、
-                {report.counts.sounds} 条音效。
+                {report.counts.sounds} 条音效、{report.counts.fonts} 个字体。
               </div>
               {report.items.length > 0 && (
                 <div className="battle-table-wrap export-ue-result">
@@ -313,7 +386,13 @@ function ImportProgressBar({ progress }: { progress: UnrealImportProgress | null
   return (
     <div className="import-progress">
       <div className="import-progress-head">
-        <strong>{progress.phase === 'assets' ? '导入素材' : '导入数据表'}</strong>
+        <strong>
+          {progress.phase === 'assets'
+            ? '导入素材'
+            : progress.phase === 'fonts'
+              ? '导入字体'
+              : '导入数据表'}
+        </strong>
         <span>
           {progress.current} / {progress.total}
         </span>
@@ -381,13 +460,74 @@ function MaterialSummary({
 
 function pickKind(
   markers: Map<string, ImportedAssetRecord>,
-  kind: 'image' | 'sound',
+  kind: 'image' | 'sound' | 'font',
 ): Map<string, ImportedAssetRecord> {
   const out = new Map<string, ImportedAssetRecord>();
   for (const [key, record] of markers) {
     if (record.kind === kind) out.set(key, record);
   }
   return out;
+}
+
+/** 资产包路径的最后一段（FontFace 的资产名） */
+function faceNameOf(assetPath: string): string {
+  const index = assetPath.lastIndexOf('/');
+  return index < 0 ? assetPath : assetPath.slice(index + 1);
+}
+
+/** 字体也走「新增 / 修改 / 未变」那套判定，只是它的 id 是 FontFace 资产名 */
+function fontCandidates(items: readonly ResolvedImportFont[]): AssetCandidate[] {
+  return items.map((item) => ({
+    ownerUid: item.ownerUid,
+    id: faceNameOf(item.faceAssetPath),
+    assetPath: item.faceAssetPath,
+    kind: 'font',
+    filePath: item.filePath,
+    size: item.size,
+    mtimeMs: item.mtimeMs,
+  }));
+}
+
+/**
+ * 把这次要导的字体按族系分组：每个族系带上**全部**字体样式（重写 CompoundFont 用），
+ * 只把这次变化的字体文件放进 imports。
+ */
+function planFontFamilies(
+  tasks: readonly { familyName: string; fontAssetPath: string; fontName: string; faceAssetPath: string }[],
+  picked: readonly ResolvedImportFont[],
+  previousPaths: ReadonlyMap<string, string>,
+): UnrealImportFontFamily[] {
+  const families = new Map<string, UnrealImportFontFamily>();
+  for (const task of tasks) {
+    const existing = families.get(task.fontAssetPath);
+    if (existing !== undefined) {
+      existing.entries.push({ fontName: task.fontName, faceAssetPath: task.faceAssetPath });
+      continue;
+    }
+    families.set(task.fontAssetPath, {
+      familyName: task.familyName,
+      fontAssetPath: task.fontAssetPath,
+      label: task.familyName,
+      entries: [{ fontName: task.fontName, faceAssetPath: task.faceAssetPath }],
+      imports: [],
+      ownerUids: [],
+    });
+  }
+
+  for (const item of picked) {
+    const family = families.get(item.fontAssetPath);
+    if (family === undefined) continue;
+    family.imports.push({
+      sourcePath: item.filePath,
+      faceAssetPath: item.faceAssetPath,
+      ...(previousPaths.has(item.ownerUid)
+        ? { previousAssetPath: previousPaths.get(item.ownerUid) }
+        : {}),
+    });
+    family.ownerUids.push(item.ownerUid);
+  }
+
+  return [...families.values()].filter((family) => family.imports.length > 0);
 }
 
 function resolvedByOwner(

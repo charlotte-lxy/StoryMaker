@@ -1691,13 +1691,28 @@ div.line-row.selected > .line-card {
   background: rgba(90, 150, 255, 0.12);
 }
 
-/* 字体行最左边的拖动把手：按住一行拖到别的族系 */
+/* 字体行最左边的拖动把手：按住这一格拖到别的族系（行里其它位置不触发拖动） */
 .font-grip {
   width: 28px;
   text-align: center;
+}
+
+.font-grip-handle {
+  display: inline-block;
+  padding: 2px 4px;
   cursor: grab;
   color: var(--text-dim);
   user-select: none;
+  border-radius: 4px;
+}
+
+.font-grip-handle:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.font-grip-handle:active {
+  cursor: grabbing;
 }
 
 .font-preview-field {

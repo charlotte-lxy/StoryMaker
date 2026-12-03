@@ -110,6 +110,87 @@ function buildAssetScript(item) {
   ].join('\n');
 }
 
+/**
+ * 导入一个族系的字体。
+ *
+ * 每个字体文件先走导入管线变成一个 FontFace 资产（`<根目录>/<族系>/<文件名>`），
+ * 再用族系里的全部字体样式重写 `F_<族系>` 那个 UFont 资产的 CompoundFont：
+ * TypefaceEntry 的 Name 就是「字体命名」，指向对应的 FontFace。
+ *
+ * 注意：`import_text` 的字符串不能有前导空格——有空格时返回 True 但里面是空的。
+ */
+function buildFontScript(family) {
+  return [
+    '# -*- coding: utf-8 -*-',
+    'import unreal',
+    'import json',
+    '',
+    `item = json.loads(${embedData(family)})`,
+    'result = {"ok": False, "detail": ""}',
+    'try:',
+    '    tools = unreal.AssetToolsHelpers.get_asset_tools()',
+    '    imported_count = 0',
+    '    for entry in item["imports"]:',
+    '        face_path = entry["faceAssetPath"]',
+    '        index = face_path.rfind("/")',
+    '        folder = face_path[:index]',
+    '        name = face_path[index + 1:]',
+    '        previous = entry.get("previousAssetPath")',
+    '        if previous and previous != face_path:',
+    '            if unreal.EditorAssetLibrary.does_asset_exist(previous):',
+    '                unreal.EditorAssetLibrary.rename_asset(previous, face_path)',
+    '        task = unreal.AssetImportTask()',
+    '        task.set_editor_property("filename", entry["sourcePath"])',
+    '        task.set_editor_property("destination_path", folder)',
+    '        task.set_editor_property("destination_name", name)',
+    '        task.set_editor_property("replace_existing", True)',
+    '        task.set_editor_property("automated", True)',
+    '        task.set_editor_property("save", True)',
+    '        tools.import_asset_tasks([task])',
+    '        produced = list(task.get_editor_property("imported_object_paths"))',
+    '        if not produced:',
+    '            raise RuntimeError("字体没有导入出 FontFace：" + face_path)',
+    '        imported_count += 1',
+    '',
+    '    font_path = item["fontAssetPath"]',
+    '    font_folder = font_path[:font_path.rfind("/")]',
+    '    font_name = font_path[font_path.rfind("/") + 1:]',
+    '    if unreal.EditorAssetLibrary.does_asset_exist(font_path):',
+    '        font = unreal.load_asset(font_path)',
+    '    else:',
+    '        font = tools.create_asset(font_name, font_folder, unreal.Font, unreal.FontFactory())',
+    '    if font is None:',
+    '        raise RuntimeError("建不出字体族系资产：" + font_path)',
+    '',
+    '    parts = []',
+    '    for entry in item["entries"]:',
+    '        face = entry["faceAssetPath"]',
+    '        face_name = face[face.rfind("/") + 1:]',
+    '        parts.append(',
+    '            \'(Name="%s",Font=(FontFaceAsset="/Script/Engine.FontFace\\\'%s.%s\\\'"))\'',
+    '            % (entry["fontName"], face, face_name)',
+    '        )',
+    '    text = (',
+    '        "(DefaultTypeface=(Fonts=(" + ",".join(parts) + ")),"',
+    '        "FallbackTypeface=(Typeface=(Fonts=),ScalingFactor=1.000000),"',
+    '        "SubTypefaces=,bEnableAscentDescentOverride=True)"',
+    '    )',
+    '    composite = unreal.CompositeFont()',
+    '    if not composite.import_text(text):',
+    '        raise RuntimeError("CompoundFont 写入失败：" + text[:80])',
+    '    font.modify()',
+    '    font.set_editor_property("composite_font", composite)',
+    '    unreal.EditorAssetLibrary.save_loaded_asset(font)',
+    '    result["ok"] = True',
+    '    result["detail"] = "已导入 %d 个字体，族系共 %d 条样式" % (imported_count, len(item["entries"]))',
+    'except Exception as error:',
+    '    result["detail"] = str(error)',
+    '',
+    `unreal.log("${ITEM_RESULT_PREFIX}" + json.dumps(result, ensure_ascii=False))`,
+    '',
+  ].join('\n');
+}
+
 /** 把一段 CSV 灌进一张已存在的数据表 */
 function buildTableScript(table) {
   return [
@@ -183,6 +264,7 @@ async function runImport({ session, nodeId, plan, onProgress }) {
     ...(plan.images ?? []).map((item) => ({ kind: 'image', ...item })),
     ...(plan.sounds ?? []).map((item) => ({ kind: 'sound', ...item })),
   ];
+  const fontFamilies = plan.fonts ?? [];
 
   const items = [];
   const importedOwnerUids = [];
@@ -190,6 +272,7 @@ async function runImport({ session, nodeId, plan, onProgress }) {
     tables: tables.length,
     images: plan.images?.length ?? 0,
     sounds: plan.sounds?.length ?? 0,
+    fonts: fontFamilies.reduce((sum, family) => sum + (family.imports?.length ?? 0), 0),
   };
 
   const tempDir = await mkdtemp(path.join(os.tmpdir(), 'storymaker-ue-'));
@@ -233,6 +316,34 @@ async function runImport({ session, nodeId, plan, onProgress }) {
       };
     }
 
+    // ---------- 阶段 1.5：字体 ----------
+    // 字体失败只记一条，不拦数据表：字体只是文字样式，缺一条还能看表。
+    for (let index = 0; index < fontFamilies.length; index += 1) {
+      const family = fontFamilies[index];
+      const position = { phase: 'fonts', current: index + 1, total: fontFamilies.length };
+
+      report(onProgress, { ...position, label: family.label, status: 'running' });
+      let outcome;
+      try {
+        const response = await channel.run(buildFontScript(family), {
+          timeoutMs: ASSET_TIMEOUT_MS,
+        });
+        outcome = readItemResult(response.output);
+      } catch (error) {
+        outcome = { ok: false, detail: error instanceof Error ? error.message : String(error) };
+      }
+
+      const ok = outcome !== null && outcome.ok;
+      items.push({
+        kind: 'font',
+        label: family.label,
+        ok,
+        detail: outcome === null ? '脚本没有回传结果' : outcome.detail,
+      });
+      if (ok) importedOwnerUids.push(...(family.ownerUids ?? []));
+      report(onProgress, { ...position, label: family.label, status: ok ? 'ok' : 'failed' });
+    }
+
     // ---------- 阶段 2：数据表 ----------
     const written = await writeCsvFiles(tables, tempDir);
     const tableTotal = written.length;
@@ -271,6 +382,7 @@ module.exports = {
   ITEM_RESULT_PREFIX,
   TABLE_TIMEOUT_MS,
   buildAssetScript,
+  buildFontScript,
   buildTableScript,
   readItemResult,
   runImport,

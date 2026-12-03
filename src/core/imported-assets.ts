@@ -28,7 +28,7 @@ export interface AssetCandidate extends AssetFingerprint {
   id: string;
   /** 现在要导入到的 UE 资产路径 */
   assetPath: string;
-  kind: 'image' | 'sound';
+  kind: 'image' | 'sound' | 'font';
   /** 音效的音量 / 音调倍率（图片没有）；改了也算素材修改 */
   volume?: number;
   pitch?: number;
@@ -41,7 +41,7 @@ export interface ImportedAssetRecord extends AssetFingerprint {
   id: string;
   /** 上次导入到的 UE 资产路径 */
   assetPath: string;
-  kind: 'image' | 'sound';
+  kind: 'image' | 'sound' | 'font';
   /** 导入时间，ISO 字符串；只在界面上显示 */
   importedAt: string;
   /** 上次导入时的音量 / 音调（老记录没有，按 1.0 算） */
