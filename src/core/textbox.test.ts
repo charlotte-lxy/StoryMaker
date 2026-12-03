@@ -263,6 +263,22 @@ describe('文本框的默认值与归一化', () => {
     expect(rows[0].controls[1].kind).toBe('text');
   });
 
+  it('老项目里人物名称被存成文本控件时，靠默认示例文本认回人物名称', () => {
+    const rows = normalizeTextBoxes([
+      {
+        uid: 'tb1',
+        controls: [
+          { uid: 'c1', kind: 'text', name: '人物名称', sampleText: '角色名' },
+          { uid: 'c2', kind: 'text', name: '台词', sampleText: '这是一段示例台词。' },
+          { uid: 'c3', kind: 'text', content: 'speaker', sampleText: '随便写' },
+        ],
+      },
+    ]);
+    expect(rows[0].controls[0].kind).toBe('name');
+    expect(rows[0].controls[1].kind).toBe('text');
+    expect(rows[0].controls[2].kind).toBe('name');
+  });
+
   it('出现效果、多行与层级都能读回来，越界的参数收进范围', () => {
     const rows = normalizeTextBoxes([
       {

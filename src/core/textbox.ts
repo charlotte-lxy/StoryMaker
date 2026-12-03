@@ -63,6 +63,9 @@ export const TEXT_BOX_FONTS = ['微软雅黑', '黑体', '宋体'] as const;
 export const DEFAULT_FONT_FAMILY = '微软雅黑';
 export const DEFAULT_COLOR = '#FFFFFF';
 
+/** 人物名称控件的默认示例文本：老项目里文本控件靠它认出「说话人名字」 */
+export const DEFAULT_NAME_SAMPLE = '角色名';
+
 /** 出现效果：立即 / 淡入淡出 / 逐字 */
 export const TEXT_BOX_REVEALS = ['instant', 'fade', 'typewriter'] as const;
 export const DEFAULT_FADE_IN = 0.3;
@@ -205,7 +208,7 @@ export function createNameControl(
     fontFamily: DEFAULT_FONT_FAMILY,
     fontSize: 40,
     color: DEFAULT_COLOR,
-    sampleText: '角色名',
+    sampleText: DEFAULT_NAME_SAMPLE,
   };
 }
 
@@ -407,12 +410,16 @@ function readControlKind(
   value: unknown,
   fallback: TextBoxControlKind,
   content: unknown,
+  sampleText: string,
 ): TextBoxControlKind {
-  if (value === 'image' || value === 'text' || value === 'portrait' || value === 'name') {
-    return value;
-  }
   // 老项目里文本控件靠 content 分「说话人名字 / 台词」，现在拆成两种控件
   if (content === 'speaker') return 'name';
+  if (content === 'line') return 'text';
+  if (value === 'image' || value === 'text' || value === 'portrait' || value === 'name') {
+    // 更早的版本已经把 content 丢掉了，只能靠默认示例文本把人物名称认回来
+    if (value === 'text' && sampleText === DEFAULT_NAME_SAMPLE) return 'name';
+    return value;
+  }
   // 认不出来的类型按文本处理
   return value === undefined ? fallback : 'text';
 }
@@ -431,10 +438,11 @@ function readPortraits(raw: unknown, fallback: TextBoxPortraitPreview[]): TextBo
 
 function readControl(raw: unknown, fallback: TextBoxControl): TextBoxControl {
   const record = isRecord(raw) ? raw : {};
+  const sampleText = asString(record.sampleText, fallback.sampleText);
   return {
     uid: asString(record.uid, '') === '' ? newUid() : (record.uid as string),
     subId: asString(record.subId, fallback.subId),
-    kind: readControlKind(record.kind, fallback.kind, record.content),
+    kind: readControlKind(record.kind, fallback.kind, record.content, sampleText),
     name: asString(record.name, fallback.name),
     anchor: readAnchor(record.anchor),
     rect: clampRect(record.rect, fallback.rect),
@@ -451,7 +459,7 @@ function readControl(raw: unknown, fallback: TextBoxControl): TextBoxControl {
       LINE_HEIGHT_MIN,
       LINE_HEIGHT_MAX,
     ),
-    sampleText: asString(record.sampleText, fallback.sampleText),
+    sampleText,
     reveal: readReveal(record.reveal, fallback.reveal),
     fadeIn: clamp(asNumber(record.fadeIn, fallback.fadeIn), 0, FADE_MAX),
     fadeOut: clamp(asNumber(record.fadeOut, fallback.fadeOut), 0, FADE_MAX),
