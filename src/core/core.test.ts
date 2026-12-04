@@ -808,9 +808,16 @@ describe('导出三张表', () => {
     expect(uiRows.options.flat()).not.toContain('开始游戏');
   });
 
-  it('角色子表：行名是角色 ID，写着文本框 ID、显示名称的文本 key 与表情差分列表', () => {
+  it('角色子表：行名是角色 ID，写着文本框 ID、显示名称的文本 key 与表情差分的图片 ID 标识', () => {
     const withCharacters = makeProject();
     withCharacters.textBoxes = [createDefaultTextBox('战斗框', 'TB_战斗')];
+    // 表情表里配了图片 ID 标识：这一列写标识，不写中文表情名
+    withCharacters.expressions = [
+      { uid: 'ex1', name: '默认', id: 'Default' },
+      { uid: 'ex2', name: '开心', id: 'Happy' },
+      // 标识留空时按约定回退成表情名
+      { uid: 'ex3', name: '生气', id: '' },
+    ];
     withCharacters.characters = [
       {
         uid: 'ch1',
@@ -820,7 +827,7 @@ describe('导出三张表', () => {
         nameEn: '',
         nameJa: '',
         aliases: [{ uid: 'al1', text: 'unknown', en: '', ja: '' }],
-        expressions: ['默认', '开心'],
+        expressions: ['默认', '开心', '生气'],
         actions: ['默认'],
       },
     ];
@@ -831,13 +838,56 @@ describe('导出三张表', () => {
       'CHA_Q版伊芙',
       'TB_战斗',
       'TXT_CHA_Q版伊芙_DefaultName',
-      '("默认","开心")',
+      '("Default","Happy","生气")',
     ]);
     // 默认名称的中文进本地化表，这一格只放 key；别名不进这张子表
     expect(tables.characters.flat()).not.toContain('Q版伊芙');
     expect(tables.characters.flat().some((cell) => cell.includes('OtherName'))).toBe(false);
     expect(tables.locale).toContainEqual(['TXT_CHA_Q版伊芙_DefaultName', 'Q版伊芙', '', '']);
     expect(tables.locale).toContainEqual(['TXT_CHA_Q版伊芙_OtherName-1', 'unknown', '', '']);
+  });
+
+  it('指令里的表情参数导出成图片 ID 标识，不写中文表情名', () => {
+    const project = makeProject();
+    project.expressions = [{ uid: 'ex-face', name: '开心', id: 'Happy' }];
+    project.characters = [
+      {
+        uid: 'ch-player',
+        id: 'CHA_Player',
+        name: '玩家',
+        nameEn: '',
+        nameJa: '',
+        textBoxUid: '',
+        aliases: [],
+        expressions: ['开心'],
+        actions: [],
+      },
+    ];
+    project.commands.push(
+      commandDef('指令', '剧情', '演出', [
+        paramDef('角色', 'character'),
+        paramDef('表情', 'expression'),
+      ]),
+    );
+    project.chapters[0].groups[0].lines.push(
+      makeLine('u-face', 'Dia_ch01_001-4', {
+        kind: '指令',
+        command: '剧情|演出|角色:ch-player;表情:开心',
+      }),
+      // 表情表里没有的名字（手改 / 老项目）原样保留，不硬翻
+      makeLine('u-face-2', 'Dia_ch01_001-5', {
+        kind: '指令',
+        command: '剧情|演出|角色:ch-player;表情:害羞',
+      }),
+    );
+
+    const rows = buildRows(project).dialogue;
+    expect(rows.find((item) => item[0] === 'Dia_ch01_001-4')?.[7]).toBe(
+      '剧情|演出|角色:CHA_Player;表情:Happy',
+    );
+    expect(rows.find((item) => item[0] === 'Dia_ch01_001-5')?.[7]).toBe(
+      '剧情|演出|角色:CHA_Player;表情:害羞',
+    );
   });
 
   it('文本框子表：一行一个框，每个控件的属性写成一列', () => {

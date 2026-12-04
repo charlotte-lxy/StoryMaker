@@ -92,7 +92,7 @@ export function CharacterEditor({
             <h3>表情差分</h3>
             <span className="hint">
               全局表情清单，角色行里勾自己有哪些。图片 ID 规则是 PIC_角色ID-标识（标识默认等于表情名，
-              想用英文就在这里改）。
+              想用英文就在这里改）；导出角色表与指令时写的也是这个标识。
             </span>
             <button type="button" className="primary" onClick={onAddExpression}>
               ＋ 新增表情

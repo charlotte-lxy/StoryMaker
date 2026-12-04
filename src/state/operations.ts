@@ -600,7 +600,8 @@ export function addExpression(project: Project): Project {
  * 改表情差分。
  *
  * 改表情名时，角色行里勾的、指令里「…;表情:旧名」写着的都一起换掉，
- * 不然指令会静默失效；改标识（图片 ID 里那一段）只影响立绘那边的图片 ID。
+ * 不然指令会静默失效；改标识（图片 ID 里那一段）只影响立绘那边的图片 ID，
+ * 以及导出时角色表与指令里写的表情标识。
  */
 export function updateExpression(
   project: Project,

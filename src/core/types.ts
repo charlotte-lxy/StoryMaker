@@ -289,6 +289,7 @@ export interface FontRow {
  * 角色行里勾选自己有哪些表情差分（存表情名）；
  * `id` 是图片 ID 里「-」后面那一段：图片 ID = `PIC_<角色ID>-<id>`，
  * 所以「微笑」的 id 默认也叫「微笑」，想用英文（smile）就在这里改。
+ * 导出时角色表的「表情差分列表」与指令里的 `表情:` 参数都写这个标识，不写中文名。
  */
 export interface ExpressionRow {
   uid: string;

@@ -43,6 +43,7 @@ import {
   PLAY_DIALOGUE_BRANCH,
   PLAY_DIALOGUE_HEAD,
 } from './command-build';
+import { expressionIdOf } from './expression-images';
 import { IMAGE_SHEET, buildImageRows } from './image-export';
 import { SPECIAL_COMMAND_SHEET, buildSpecialCommandRows } from './special-commands';
 import { SOUND_SHEET, buildSoundRows } from './sound-export';
@@ -140,6 +141,20 @@ function buildIdMap(project: Project): UidToId {
   return collectRefMaps(project).byUid;
 }
 
+/**
+ * 表情名 → 图片 ID 标识（`ExpressionRow.id`，没填就用表情名）。
+ *
+ * 导出时表情一律写标识、不写中文显示名：角色表的「表情差分列表」与指令里的
+ * `表情:` 参数都靠它翻。表情表里找不到的名字原样保留（老项目 / 手改的文本）。
+ */
+function buildExpressionIdMap(project: Project): Map<string, string> {
+  return new Map(
+    project.expressions
+      .map((row) => [row.name.trim(), expressionIdOf(row)] as const)
+      .filter(([name]) => name !== ''),
+  );
+}
+
 /** 段落 uid → 段落。选项的「跳转到首句」和「跳转到段落」行都要按它现取第一句 */
 function buildGroupMap(project: Project): Map<string, Group> {
   const map = new Map<string, Group>();
@@ -162,18 +177,29 @@ export function buildRows(project: Project): ExportRowSets {
   const locale: string[][] = [[...LOCALE_HEADER]];
   const characters: string[][] = [[...STORY_CHARACTER_HEADER]];
   const characterOf = new Map(project.characters.map((row) => [row.uid, row]));
+  const expressionIds = buildExpressionIdMap(project);
 
   for (const chapter of project.chapters) {
     for (const group of chapter.groups) {
       for (const line of group.lines) {
-        pushLine(project, line, ref, groupOf, idOf, characterOf, dialogue, locale);
+        pushLine(project, line, ref, groupOf, idOf, expressionIds, characterOf, dialogue, locale);
 
         // 「选项」行的选项紧随该行输出，与现有本地化表的排列习惯一致
         if (line.kind !== '选项') continue;
         for (const optionUid of line.optionIds) {
           const option = group.options.find((o) => o.uid === optionUid);
           if (option === undefined) continue; // 悬空引用交由校验层报告
-          pushOption(option, line.readableId, ref, groupOf, idOf, project.commands, options, locale);
+          pushOption(
+            option,
+            line.readableId,
+            ref,
+            groupOf,
+            idOf,
+            expressionIds,
+            project.commands,
+            options,
+            locale,
+          );
         }
       }
     }
@@ -190,7 +216,10 @@ export function buildRows(project: Project): ExportRowSets {
       textBoxIdOf(project, character.textBoxUid),
       // 显示名跟对话文本一样进本地化表，这一格写默认名称的 key（别名不导出）
       characterNameKeyOf(id),
-      formatArrayLiteral(character.expressions),
+      // 表情差分写图片 ID 标识（不是中文表情名）
+      formatArrayLiteral(
+        character.expressions.map((name) => expressionIds.get(name.trim()) ?? name.trim()),
+      ),
     ]);
   }
 
@@ -417,6 +446,7 @@ function translateCommand(
   category: '条件' | '指令',
   commands: readonly CommandDef[],
   idOf: Map<string, string>,
+  expressionIds: Map<string, string>,
 ): string {
   const parsed = parseCommandText(text);
   if (parsed === null) return text;
@@ -426,8 +456,15 @@ function translateCommand(
   const values: Record<string, string> = {};
   for (const param of parsed.params) {
     const paramDef = def.params.find((item) => item.name.trim() === param.name);
-    const reference = paramDef !== undefined && isReferenceSource(paramDef.source);
-    values[param.name] = reference ? (idOf.get(param.value) ?? param.value) : param.value;
+    const source = paramDef?.source;
+    if (source !== undefined && isReferenceSource(source)) {
+      values[param.name] = idOf.get(param.value) ?? param.value;
+    } else if (source === 'expression') {
+      // 表情参数写图片 ID 标识，不写中文表情名
+      values[param.name] = expressionIds.get(param.value) ?? param.value;
+    } else {
+      values[param.name] = param.value;
+    }
   }
   return buildCommandText(def, values);
 }
@@ -438,13 +475,14 @@ function pushLine(
   ref: RefFn,
   groupOf: Map<string, Group>,
   idOf: Map<string, string>,
+  expressionIds: Map<string, string>,
   characterOf: Map<string, Character>,
   dialogue: string[][],
   locale: string[][],
 ): void {
   const isDialogue = line.kind === '对话';
   const translate = (text: string, category: '条件' | '指令'): string =>
-    translateCommand(text, category, project.commands, idOf);
+    translateCommand(text, category, project.commands, idOf, expressionIds);
 
   dialogue.push([
     line.readableId,
@@ -511,11 +549,13 @@ function pushOption(
   ref: RefFn,
   groupOf: Map<string, Group>,
   idOf: Map<string, string>,
+  expressionIds: Map<string, string>,
   commands: readonly CommandDef[],
   options: string[][],
   locale: string[][],
 ): void {
-  const translate = (text: string): string => translateCommand(text, '条件', commands, idOf);
+  const translate = (text: string): string =>
+    translateCommand(text, '条件', commands, idOf, expressionIds);
 
   options.push([
     option.readableId,
