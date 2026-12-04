@@ -922,7 +922,7 @@ describe('导出三张表', () => {
     expect(cell).toContain('出现效果=立即');
   });
 
-  it('文本框子表：水平 / 垂直排列导出成整数（-1 左/上、0 居中、1 右/下）', () => {
+  it('文本框子表：水平 / 垂直排列导出成整数（0 左/上、1 居中、2 右/下）', () => {
     const project = makeProject();
     const row = createDefaultTextBox('对齐测试', 'TB_Align');
     const [image, name, text] = row.controls;
@@ -935,13 +935,20 @@ describe('导出三张表', () => {
     project.textBoxes = [row];
 
     const cell = buildTextBoxRows(project)[1]?.[3] ?? '';
-    // 图片没有文字：两项都写 0
-    expect(cell).toContain('("子控件1", (');
-    expect(cell).toContain('水平排列=0,垂直排列=0');
+    const nameStart = cell.indexOf('("子控件2"');
+    const textStart = cell.indexOf('("子控件3"');
+    const imageCell = cell.slice(0, nameStart);
+    const nameCell = cell.slice(nameStart, textStart);
+    const textCell = cell.slice(textStart);
+    // 图片没有文字：两项都写 0（也就是左对齐 / 上对齐）
+    expect(imageCell).toContain('控件类型=图片');
+    expect(imageCell).toContain('水平排列=0,垂直排列=0');
     // 角色名称：左对齐 + 上对齐
-    expect(cell).toContain('水平排列=-1,垂直排列=-1');
+    expect(nameCell).toContain('控件类型=角色名称');
+    expect(nameCell).toContain('水平排列=0,垂直排列=0');
     // 台词：居中 + 居中
-    expect(cell).toContain('水平排列=0,垂直排列=0,出现效果=');
+    expect(textCell).toContain('控件类型=台词');
+    expect(textCell).toContain('水平排列=1,垂直排列=1');
   });
 
   it('字体子表：行名是「族系-字体命名」，第二列指向族系里的 Font 资产', () => {

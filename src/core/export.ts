@@ -253,7 +253,7 @@ export function buildItemRows(project: Project): string[][] {
  * `("子控件ID", (控件位置=(插槽锚点=…,插槽位置=…,插槽大小=…,插槽对齐=…),控件类型=<图片|台词|立绘|角色名称>,文本信息=(…),立绘信息=(…),图片信息=(…)))`。
  * 锚点是 16 格锚点归一化，位置 / 大小是 1920×1080 设计稿像素，对齐是 0–1 的比例；
  * 拉伸方向按 UMG 的习惯，位置写左 / 上边距，大小写负数（-右边距 / -下边距）。
- * 文本信息里的「水平排列 / 垂直排列」是整数：-1 左对齐 / 上对齐，0 居中，1 右对齐 / 下对齐。
+ * 文本信息里的「水平排列 / 垂直排列」是整数：0 左对齐 / 上对齐，1 居中，2 右对齐 / 下对齐。
  */
 export function buildTextBoxRows(project: Project): string[][] {
   const idOf = buildIdMap(project);
@@ -305,18 +305,18 @@ const PORTRAIT_LAYOUT_EXPORT_LABELS = {
   pack: '紧贴并排',
 } as const;
 
-/** 水平排列在导出里写成整数：-1 左对齐、0 居中、1 右对齐 */
+/** 水平排列在导出里写成整数：0 左对齐、1 居中、2 右对齐 */
 const ALIGN_EXPORT_VALUES = {
-  left: -1,
-  center: 0,
-  right: 1,
+  left: 0,
+  center: 1,
+  right: 2,
 } as const;
 
-/** 垂直排列在导出里写成整数：-1 上对齐、0 居中、1 下对齐 */
+/** 垂直排列在导出里写成整数：0 上对齐、1 居中、2 下对齐 */
 const VERTICAL_ALIGN_EXPORT_VALUES = {
-  top: -1,
-  middle: 0,
-  bottom: 1,
+  top: 0,
+  middle: 1,
+  bottom: 2,
 } as const;
 
 /** 一个控件的属性元组 */
