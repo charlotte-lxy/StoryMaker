@@ -739,7 +739,9 @@ describe('界面冒烟测试', () => {
     expect(screen.getByText('物品价格')).toBeTruthy();
     expect(screen.getByText('物品详情')).toBeTruthy();
     expect(screen.getByText('使用效果')).toBeTruthy();
-    expect(screen.getByDisplayValue('PIC_Item_Coin')).toBeTruthy();
+    expect(screen.queryByDisplayValue('PIC_Item_Coin')).toBeNull();
+    // 物品表的物品图标列复用立绘表的素材管理（没有桌面能力时给同样的提示）
+    expect(screen.getByText('桌面版才能管素材')).toBeTruthy();
     expect(screen.getByText('＋ 新增使用效果')).toBeTruthy();
     fireEvent.change(screen.getByDisplayValue('通用货币'), {
       target: { value: '到处都能用' },

@@ -1467,7 +1467,11 @@ export default function App() {
                     setProject((prev) => updateItemType(prev, uid, patch))
                   }
                   commandTargets={commandTargets}
-                  assets={module === 'sounds' ? { library: assetLibrary, host } : undefined}
+                  assets={
+                    module === 'items' || module === 'sounds'
+                      ? { library: assetLibrary, host }
+                      : undefined
+                  }
                   onRenameAsset={(_uid, oldId, newId, kind) => {
                     // 素材跟条目走：ID 改完把文件也改名，导入时才认得出是同一个素材
                     void assetLibrary.rename(oldId, newId, kind).then((result) => {

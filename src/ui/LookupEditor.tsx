@@ -3,7 +3,7 @@ import { useRef } from 'react';
 import type { AssetCategoryRow, LookupRow, Project } from '../core/types';
 import type { HostApi } from '../core/host';
 import { collectExpressionImages } from '../core/expression-images';
-import { collectItemIcons, itemIconCategoryOf, itemIconId } from '../core/item-icons';
+import { collectItemIcons, itemIconId } from '../core/item-icons';
 import { collectWeaponIcons } from '../core/weapon-icons';
 import { collectCommandTargets, type CommandTargets } from '../core/command-build';
 import type { GasOptionRow } from '../core/types';
@@ -34,7 +34,8 @@ const TITLES: Record<LookupKind, LookupMeta> = {
     hint:
       '物品 ID 供指令「背包||物品:…;运算符:+;数量:」与条件「背包||物品:…;运算符:>=」的下拉使用。' +
       '物品名称 / 物品详情会作为中文收进本地化「物品本地化」页，导出「物品」子表时写 TXT_ItemName_物品ID / TXT_ItemInfo_物品ID；' +
-      '物品图标按物品 ID 自动生成 PIC_物品ID，素材在立绘模块「物品图标」页管理；使用效果从指令字典里选。',
+      '物品图标在「物品图标」列里直接上传 / 预览 / 重选 / 删除，等同于立绘表的素材管理；' +
+      '导出时按物品 ID 自动写进图片表；使用效果从指令字典里选。',
     placeholder: '例如：金币',
   },
   quests: {
@@ -162,18 +163,21 @@ export function LookupRowsTable({
   onRemove: (kind: LookupKind, uid: string) => void;
   onReorder: (kind: LookupKind, from: number, to: number) => void;
   focusUid?: string | null;
-  /** 传了就多一列「素材管理」（立绘 / 音效用），不传就是普通表 */
+  /** 传了就能管素材：音效表多一列「素材管理」，物品表在「物品图标」列里预览 / 选图 */
   assets?: AssetColumnProps;
-  /** 条目 ID 改完后把素材文件跟着改名（只有立绘 / 音效有） */
+  /** 条目 ID 改完后把素材文件跟着改名（立绘 / 音效 / 物品图标） */
   onRenameAsset?: (uid: string, oldId: string, newId: string, kind: 'image' | 'sound') => void;
 }) {
   const meta = TITLES[kind];
   /** 物品表多一列「物品详情」，名称那一列也改叫「物品名称」 */
   const isItem = kind === 'items';
   const hasAssets = assets !== undefined;
+  /** 物品表的素材入口就在「物品图标」列里，不再单摆一列「素材管理」 */
+  const showAssetColumn = hasAssets && !isItem;
   /** ID 输入框聚焦时记下原值，失焦时比一次——只在真正改过名时通知上层 */
   const idAtFocus = useRef(new Map<string, string>());
-  const assetKind = kind === 'sounds' ? 'sound' : kind === 'images' ? 'image' : null;
+  const assetKind =
+    kind === 'sounds' ? 'sound' : kind === 'images' || kind === 'items' ? 'image' : null;
   const categories: AssetCategoryRow[] =
     categoryKind === undefined ? [] : project[categoryKind];
   const categoryByUid = new Map(categories.map((row) => [row.uid, row]));
@@ -184,7 +188,6 @@ export function LookupRowsTable({
 
   const itemTypes = new Map(project.itemTypes.map((row) => [row.uid, row]));
   const targets = commandTargets ?? collectCommandTargets(project, []);
-  const iconCategory = itemIconCategoryOf(project);
   const expressionsOf = (characterUid: string): string[] =>
     project.characters.find((row) => row.uid === characterUid)?.expressions ?? [];
   const actionsOf = (characterUid: string): string[] =>
@@ -207,7 +210,7 @@ export function LookupRowsTable({
               <th style={{ minWidth: 280 }}>使用效果</th>
             </>
           )}
-          {hasAssets && <th style={{ width: 320 }}>素材管理</th>}
+          {showAssetColumn && <th style={{ width: 320 }}>素材管理</th>}
           <th style={{ width: 86 }}>操作</th>
         </tr>
       </thead>
@@ -236,9 +239,11 @@ export function LookupRowsTable({
                     }
                     const next = event.currentTarget.value;
                     if (previous === next) return;
-                    // 空 ID 拼不出素材名，先不动文件
-                    if (previous.trim() === '' || next.trim() === '') return;
-                    onRenameAsset(row.uid, previous, next, assetKind);
+                    // 空 ID 拼不出素材名，先不动文件；物品图标跟着物品 ID 走 PIC_物品ID
+                    const before = isItem ? itemIconId(previous) : previous;
+                    const after = isItem ? itemIconId(next) : next;
+                    if (before.trim() === '' || after.trim() === '') return;
+                    onRenameAsset(row.uid, before, after, assetKind);
                   }}
                 />
                 {(idCounts.get(row.id) ?? 0) > 1 && <div className="field-error">ID 重复</div>}
@@ -294,16 +299,18 @@ export function LookupRowsTable({
                     </select>
                   </td>
                   <td>
-                    <input
-                      readOnly
-                      value={itemIconId(row.id)}
-                      title={
-                        iconCategory === undefined
-                          ? '物品图标按物品 ID 自动生成：PIC_物品ID'
-                          : `物品图标按物品 ID 自动生成：PIC_物品ID，素材存在 ${iconCategory.path}`
-                      }
-                      placeholder="填物品 ID 后自动生成"
-                    />
+                    {assets === undefined ? (
+                      <span className="hint">桌面版才能管素材</span>
+                    ) : itemIconId(row.id) === '' ? (
+                      <span className="hint">先填物品 ID 再选图标</span>
+                    ) : (
+                      <ImageAssetCell
+                        id={itemIconId(row.id)}
+                        library={assets.library}
+                        host={assets.host}
+                        hideName
+                      />
+                    )}
                   </td>
                   <td>
                     <input
@@ -343,7 +350,7 @@ export function LookupRowsTable({
                   </td>
                 </>
               )}
-              {hasAssets && (
+              {showAssetColumn && (
                 <td>
                   {kind === 'sounds' ? (
                     <SoundAssetCell
@@ -519,8 +526,8 @@ export function ItemIconTable({
       <div className="lookup-subhead">
         <h3>物品图标（自动收集）</h3>
         <span className="hint">
-          物品模块里每个物品自动一条：ID = PIC_物品ID，分类「物品图标」，
-          路径「分类路径/图片ID」。这张表只读，要改物品请去物品模块。
+          物品模块里每个物品自动一条，分类「物品图标」，路径「分类路径/物品ID」。
+          图标可以在物品表的「物品图标」列或这里直接上传 / 预览 / 重选 / 删除，和立绘表的素材管理共用同一份文件。
         </span>
       </div>
 
@@ -532,7 +539,6 @@ export function ItemIconTable({
         <table className="lines">
           <thead>
             <tr>
-              <th style={{ width: '24%' }}>图片 ID</th>
               <th style={{ width: 170 }}>图片分类</th>
               <th>说明</th>
               {assets !== undefined && <th style={{ width: 320 }}>素材管理</th>}
@@ -542,9 +548,6 @@ export function ItemIconTable({
             {icons.map((icon) => (
               <tr className="line-row" key={icon.id}>
                 <td>
-                  <input readOnly value={icon.id} title={icon.path} />
-                </td>
-                <td>
                   <input readOnly value={icon.categoryName} />
                 </td>
                 <td>
@@ -552,7 +555,12 @@ export function ItemIconTable({
                 </td>
                 {assets !== undefined && (
                   <td>
-                    <ImageAssetCell id={icon.id} library={assets.library} host={assets.host} />
+                    <ImageAssetCell
+                      id={icon.id}
+                      library={assets.library}
+                      host={assets.host}
+                      hideName
+                    />
                   </td>
                 )}
               </tr>
@@ -661,7 +669,7 @@ interface Props {
   onUpdateCategory: (kind: CategoryKind, uid: string, patch: Partial<AssetCategoryRow>) => void;
   /** 全局搜索跳过来的那一行：交给上层滚过去，这里只负责高亮它 */
   focusUid?: string | null;
-  /** 传了就多一列「素材管理」（音效页用） */
+  /** 传了就能管素材：音效页多一列「素材管理」，物品页在「物品图标」列里操作 */
   assets?: AssetColumnProps;
   /** 条目 ID 改完后把素材文件跟着改名 */
   onRenameAsset?: (uid: string, oldId: string, newId: string, kind: 'image' | 'sound') => void;

@@ -99,6 +99,17 @@ describe('导入计划', () => {
     const plan = buildUnrealImportPlan(project);
     expect(plan.images.map((image) => image.id)).toEqual(['SCE_Black']);
   });
+
+  it('物品图标也进图片素材计划，ownerUid 是物品 uid，路径挂在「物品图标」分类下', () => {
+    const project = createEmptyProject();
+    project.items = [{ uid: 'item-1', id: 'Item_Coin', name: '金币' }];
+    const plan = buildUnrealImportPlan(project);
+    expect(plan.images).toContainEqual({
+      ownerUid: 'item-1',
+      id: 'PIC_Item_Coin',
+      assetPath: '/Game/GameContent/Asset/Image/ItemIcon/PIC_Item_Coin',
+    });
+  });
 });
 
 describe('把素材对到实际文件上', () => {

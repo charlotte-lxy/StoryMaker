@@ -113,7 +113,12 @@ function RemoveConfirm({
  *
  * 有文件时给「预览」，点开是弹窗大图；tga 浏览器显示不了，按钮禁用并说明原因。
  */
-export function ImageAssetCell({ id, library, host }: CellProps) {
+export function ImageAssetCell({
+  id,
+  library,
+  host,
+  hideName = false,
+}: CellProps & { hideName?: boolean }) {
   const files = library.byId.get(id) ?? [];
   const [previewFile, setPreviewFile] = useState<AssetFileInfo | null>(null);
   const actions = useAssetActions(id, 'image', library);
@@ -151,9 +156,11 @@ export function ImageAssetCell({ id, library, host }: CellProps) {
 
   return (
     <div className="asset-cell">
-      <span className="asset-name" title={file.filePath}>
-        {file.fileName}
-      </span>
+      {!hideName && (
+        <span className="asset-name" title={file.filePath}>
+          {file.fileName}
+        </span>
+      )}
       <div className="asset-actions">
         <button
           type="button"

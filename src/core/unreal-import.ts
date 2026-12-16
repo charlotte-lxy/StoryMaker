@@ -14,6 +14,7 @@ import { dataTableRef } from './export-settings';
 import { familyPackagePath, fontFacePackagePath } from './font';
 import { collectExpressionImages } from './expression-images';
 import { imageAssetPath } from './image-export';
+import { collectItemIcons } from './item-icons';
 import { soundAssetPath, soundPitchOf, soundVolumeOf } from './sound-export';
 import { collectWeaponIcons } from './weapon-icons';
 import type { Project } from './types';
@@ -113,7 +114,7 @@ export function packagePathOf(assetRef: string): string {
 }
 
 /**
- * 图片：手填的在前，表情立绘、武器图标接在后面——顺序和导出「图片」子表一致，
+ * 图片：手填的在前，表情立绘、武器图标、物品图标接在后面——顺序和导出「图片」子表一致，
  * 同 ID 的手填行优先（和导出时的去重规则一样）。
  */
 function collectImageTasks(project: Project): AssetImportTask[] {
@@ -146,6 +147,15 @@ function collectImageTasks(project: Project): AssetImportTask[] {
     if (assetPath === '') continue;
     // 武器图标跟武器行绑定：改武器 ID 时图标跟着改名
     tasks.push({ ownerUid: icon.weaponUid, id: icon.id, assetPath });
+  }
+
+  for (const icon of collectItemIcons(project)) {
+    if (taken.has(icon.id)) continue;
+    taken.add(icon.id);
+    const assetPath = packagePathOf(icon.path);
+    if (assetPath === '') continue;
+    // 物品图标跟物品行绑定：改物品 ID 时图标跟着改名
+    tasks.push({ ownerUid: icon.itemUid, id: icon.id, assetPath });
   }
 
   return tasks;
