@@ -13,9 +13,26 @@ export interface Settings {
   /** 编辑后是否自动保存 */
   autoSave: boolean;
   theme: ThemeName;
+  /** 最多保留多少步操作记录（Ctrl+Z 可撤回）；默认 20 步，可在设置页调整 */
+  undoSteps: number;
 }
 
-export const DEFAULT_SETTINGS: Settings = { autoSave: true, theme: 'light' };
+/** Ctrl+Z 撤回默认保留的步数 */
+export const DEFAULT_UNDO_STEPS = 20;
+export const MIN_UNDO_STEPS = 1;
+export const MAX_UNDO_STEPS = 100;
+
+/** 设置页输入 / 老数据读取都过这里：取整并限制在 1–100，非法值回默认 20 */
+export function clampUndoSteps(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_UNDO_STEPS;
+  return Math.min(MAX_UNDO_STEPS, Math.max(MIN_UNDO_STEPS, Math.floor(value)));
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  autoSave: true,
+  theme: 'light',
+  undoSteps: DEFAULT_UNDO_STEPS,
+};
 
 const SETTINGS_KEY = 'storymaker.settings.v1';
 const SESSION_KEY = 'storymaker.session.v1';
@@ -78,6 +95,7 @@ export function loadSettings(): Settings {
   return {
     autoSave: typeof raw.autoSave === 'boolean' ? raw.autoSave : DEFAULT_SETTINGS.autoSave,
     theme: raw.theme === 'dark' ? 'dark' : DEFAULT_SETTINGS.theme,
+    undoSteps: clampUndoSteps(raw.undoSteps ?? DEFAULT_UNDO_STEPS),
   };
 }
 

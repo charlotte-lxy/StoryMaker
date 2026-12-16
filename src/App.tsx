@@ -108,6 +108,7 @@ import {
   type Settings,
   type UnrealPrefs,
 } from './state/prefs';
+import { useProjectHistory } from './state/project-history';
 import { BattleEditor } from './ui/BattleEditor';
 import { BatchEditBar } from './ui/BatchEditBar';
 import { ChapterFlow } from './ui/ChapterFlow';
@@ -205,8 +206,10 @@ export default function App() {
   /** 自动更新：设置页的卡片和启动时的提示共用这一份状态 */
   const updater = useUpdater(host?.update);
   const [phase, setPhase] = useState<Phase>('loading');
-  const [project, setProject] = useState<Project>(createEmptyProject);
   const [settings, setSettings] = useState<Settings>(loadSettings);
+  /** 当前项目 + 最近的操作记录；Ctrl+Z / 顶部「撤回」回退内容改动，步数上限来自设置 */
+  const { project, setProject, replaceProject, undo: undoProject, undoCount } =
+    useProjectHistory(createEmptyProject, settings.undoSteps);
   /** 引擎连接的本机配置：Unreal / Godot 的工程路径、自动连接参数（都不进项目文件） */
   const [unrealPrefs, setUnrealPrefs] = useState<UnrealPrefs>(loadUnrealPrefs);
   /** 素材文件夹里的文件：立绘和音效的「素材管理」列共用这一份 */
@@ -275,7 +278,8 @@ export default function App() {
   } | null>(null);
 
   /** 多人同步。连不上时它只是个离线状态，不影响任何编辑 */
-  const collab = useCollab({ project, setProject, projectPath, host, module });
+  // 协作那侧用无历史的替换入口：远端更新 / 接管项目与本地编辑不同，不能混进撤回栈
+  const collab = useCollab({ project, setProject: replaceProject, projectPath, host, module });
   /** 对话列表是否处于批量编辑模式 */
   const [batchMode, setBatchMode] = useState(false);
   /** 批量编辑里勾中的对话行（跨段落无效，换段落时清空） */
@@ -287,6 +291,41 @@ export default function App() {
    * 从流程图拖到某个段落块上时就是被拖到的那个段落。
    */
   const [moveTarget, setMoveTarget] = useState<{ groupUid: string } | null>(null);
+
+  /** 撤回上一步内容改动；没有可撤回的步数时什么也不做 */
+  const handleUndo = (): void => {
+    if (undoCount === 0) return;
+    undoProject();
+    setToast(
+      undoCount === 1 ? '已撤回上一步' : `已撤回上一步，还可撤回 ${undoCount - 1} 步`,
+    );
+  };
+
+  // Ctrl+Z（macOS 的 ⌘Z 也认）：弹窗、选文件、协作冲突等场景不抢键盘，避免撤到一半状态错位
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (phase !== 'ready' || event.defaultPrevented || event.isComposing) return;
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      if (event.key.toLowerCase() !== 'z' && event.code !== 'KeyZ') return;
+      if (
+        confirmRequest !== null ||
+        idChanges !== null ||
+        moveTarget !== null ||
+        ueDialogOpen ||
+        picking ||
+        collab.conflicts.length > 0 ||
+        collab.firstContact !== null ||
+        collab.foreignProject !== null
+      ) {
+        return;
+      }
+      if (undoCount === 0) return;
+      event.preventDefault();
+      handleUndo();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
 
   /**
    * 统一的确认入口。
@@ -328,7 +367,7 @@ export default function App() {
           const parsed = content === null ? null : parseProjectFile(content);
           if (parsed !== null) {
             if (canceled) return;
-            setProject(parsed.project);
+            replaceProject(parsed.project);
             setProjectPath(last);
             setActiveGroupUid('');
             setActiveChapterUid('');
@@ -627,7 +666,7 @@ export default function App() {
     askConfirm(
       `确定删除勾选的 ${count} 行吗？\n\n` +
         (optionCount > 0 ? `其中挂着 ${optionCount} 个选项，会一并删除。` : '') +
-        '删除后无法撤销。',
+        '删除后可以用 Ctrl+Z 撤回。',
       () => {
         setProject((prev) =>
           renumberOneGroup(removeLines(prev, activeUid, selectedLineUids), activeUid),
@@ -842,7 +881,7 @@ export default function App() {
     const optionCount = target?.group.options.length ?? 0;
     askConfirm(
       `确定删除段落「${title}」吗？\n\n` +
-        `将一并删除其中的 ${lineCount} 行内容、${optionCount} 个选项，删除后无法撤销。`,
+        `将一并删除其中的 ${lineCount} 行内容、${optionCount} 个选项，删除后可以用 Ctrl+Z 撤回。`,
       () => setProject((prev) => removeGroup(prev, groupUid)),
     );
   };
@@ -854,7 +893,7 @@ export default function App() {
     for (const item of chapter?.groups ?? []) lineCount += item.lines.length;
     askConfirm(
       `确定删除章节「${title}」吗？\n\n` +
-        `将一并删除其中的 ${groupCount} 个段落、${lineCount} 行内容，删除后无法撤销。`,
+        `将一并删除其中的 ${groupCount} 个段落、${lineCount} 行内容，删除后可以用 Ctrl+Z 撤回。`,
       () => setProject((prev) => removeChapter(prev, chapterUid)),
     );
   };
@@ -871,7 +910,8 @@ export default function App() {
 
   /** 把一个项目文件接管到界面上：新建、打开、启动自动加载都走这里 */
   const adoptProject = (next: Project, target: string): void => {
-    setProject(next);
+    // 换了项目文件就清空撤回记录：新项目的 Ctrl+Z 不能撤回到上一个项目的内容
+    replaceProject(next);
     setProjectPath(target);
     setActiveGroupUid('');
     setActiveChapterUid('');
@@ -1160,6 +1200,20 @@ export default function App() {
             setProject((prev) => mutate(prev, (draft) => void (draft.name = event.target.value)))
           }
         />
+
+        <button
+          type="button"
+          className="undo-button"
+          disabled={undoCount === 0}
+          title={
+            undoCount === 0
+              ? '没有可以撤回的操作（Ctrl+Z）'
+              : `撤回上一步（Ctrl+Z），还可撤回 ${undoCount} 步`
+          }
+          onClick={handleUndo}
+        >
+          ↶ 撤回
+        </button>
 
         <FileMenu
           onNew={() =>

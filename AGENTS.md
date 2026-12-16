@@ -202,6 +202,9 @@ Vite + React 19 + TypeScript，导出用 ExcelJS。三种产物共用同一套�
 - **界面主题存在项目文件的 `ui.theme` 里**（跟着项目走：换台机器打开还是同一个颜色），
   本机设置里也留一份，门槛页和还没打开项目时用它。老项目没有 `ui` 时用本机设置，
   在设置页切一次主题就会记进项目文件。
+- **撤回记录只在当前页面内存里**（`src/state/project-history.ts`）：顶部「↶ 撤回」或 Ctrl+Z
+  回退最近的内容改动，默认保留 20 步，可在设置页调成 1–100 步（存在本机 `Settings.undoSteps`）。
+  撤回不会把主题、引擎、模块开关和仍然有效的文本框选中带回旧值；新建 / 打开 / 切换项目会清空记录。
 - 宿主抽象在 `src/core/host.ts`：`window.storymakerDesktop`（Electron preload）或
   `window.__STORYMAKER_SERVER__`（本地服务注入的令牌），都没有就返回 undefined。
   测试用 `src/testing/app-harness.tsx` 里的假宿主，不要为了让测试好写而放宽这条。

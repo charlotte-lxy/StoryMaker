@@ -1,6 +1,14 @@
 import { modulesForEngine } from '../core/modules';
 import type { EngineKind, ModuleId } from '../core/types';
-import { DEFAULT_CONNECT_INTERVAL_SEC, type Settings, type UnrealPrefs } from '../state/prefs';
+import {
+  clampUndoSteps,
+  DEFAULT_CONNECT_INTERVAL_SEC,
+  DEFAULT_UNDO_STEPS,
+  MAX_UNDO_STEPS,
+  MIN_UNDO_STEPS,
+  type Settings,
+  type UnrealPrefs,
+} from '../state/prefs';
 import { UpdateCard } from './UpdatePanel';
 import type { GodotConnection } from './use-godot-connection';
 import type { UnrealConnection } from './use-unreal-connection';
@@ -328,6 +336,32 @@ export function SettingsEditor({
               深色
             </button>
           </div>
+        </div>
+      </section>
+
+      <section className="settings-card">
+        <div className="settings-item">
+          <div className="settings-text">
+            <strong>操作记录</strong>
+            <span>
+              按 Ctrl+Z 或顶部「撤回」可撤回上一步内容改动；这里设置最多保留最近多少步，默认{' '}
+              {DEFAULT_UNDO_STEPS} 步。
+            </span>
+          </div>
+        </div>
+        <div className="settings-path-row settings-interval-row">
+          <span className="settings-inline-label">撤回步数</span>
+          <input
+            type="number"
+            aria-label="撤回步数"
+            min={MIN_UNDO_STEPS}
+            max={MAX_UNDO_STEPS}
+            value={settings.undoSteps}
+            onChange={(event) => onChange({ undoSteps: clampUndoSteps(Number(event.target.value)) })}
+          />
+          <span className="hint">
+            {MIN_UNDO_STEPS}–{MAX_UNDO_STEPS} 步（默认 {DEFAULT_UNDO_STEPS} 步）
+          </span>
         </div>
       </section>
 

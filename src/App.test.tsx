@@ -12,6 +12,7 @@ import {
   type FakeHost,
 } from './testing/app-harness';
 import { createEmptyProject } from './state/operations';
+import { DEFAULT_SETTINGS } from './state/prefs';
 import { LINES_MIME } from './ui/script-blocks';
 import { resetViewMemory } from './ui/view-memory';
 
@@ -1069,6 +1070,170 @@ describe('设置、自动保存与自动加载', () => {
     seedProjectFile(JSON.stringify({ version: 1, name: '上次的项目', chapters: [] }));
     await renderApp();
     expect(screen.getByDisplayValue('上次的项目')).toBeTruthy();
+  });
+});
+
+describe('操作记录与撤回（Ctrl+Z）', () => {
+  const nameInput = () => screen.getByTitle('项目名称，也是导出文件名') as HTMLInputElement;
+  const undoButton = () => screen.getByRole('button', { name: /撤回/ }) as HTMLButtonElement;
+  const pressUndo = () => fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+
+  it('顶部「撤回」按钮默认禁用；编辑后可用，Ctrl+Z 能逐步撤回', async () => {
+    await renderApp();
+    expect(undoButton().disabled).toBe(true);
+    expect(undoButton().title).toContain('没有可以撤回的操作');
+
+    fireEvent.change(nameInput(), { target: { value: '第一步' } });
+    fireEvent.change(nameInput(), { target: { value: '第二步' } });
+    expect(undoButton().disabled).toBe(false);
+    expect(undoButton().title).toContain('还可撤回 2 步');
+
+    pressUndo();
+    expect(nameInput().value).toBe('第一步');
+    expect(screen.getByText('已撤回上一步，还可撤回 1 步')).toBeTruthy();
+
+    fireEvent.click(undoButton());
+    expect(nameInput().value).toBe('未命名项目');
+    expect(screen.getByText('已撤回上一步')).toBeTruthy();
+    expect(undoButton().disabled).toBe(true);
+
+    // 已经回到最初、没有记录时再按 Ctrl+Z 不会改坏内容
+    pressUndo();
+    expect(nameInput().value).toBe('未命名项目');
+  });
+
+  it('设置里能调撤回步数（默认 20，1–100），调小立即裁剪旧记录并记在本机', async () => {
+    await renderApp();
+    fireEvent.change(nameInput(), { target: { value: '改 1' } });
+    fireEvent.change(nameInput(), { target: { value: '改 2' } });
+    fireEvent.change(nameInput(), { target: { value: '改 3' } });
+    expect(undoButton().title).toContain('还可撤回 3 步');
+
+    fireEvent.click(within(rail()).getByText('设置'));
+    const steps = screen.getByLabelText('撤回步数') as HTMLInputElement;
+    expect(steps.value).toBe('20');
+
+    fireEvent.change(steps, { target: { value: '2' } });
+    expect(steps.value).toBe('2');
+    expect(undoButton().title).toContain('还可撤回 2 步');
+    expect(
+      (JSON.parse(window.localStorage.getItem('storymaker.settings.v1') ?? '{}') as {
+        undoSteps?: number;
+      }).undoSteps,
+    ).toBe(2);
+
+    // 调小后最旧的「未命名项目」已被裁掉：只能依次回到 改 2 → 改 1，回不到最初
+    pressUndo();
+    expect(nameInput().value).toBe('改 2');
+    pressUndo();
+    expect(nameInput().value).toBe('改 1');
+    pressUndo();
+    expect(nameInput().value).toBe('改 1');
+  });
+
+  it('设置里的撤回步数输入会夹在 1–100', async () => {
+    await renderApp();
+    fireEvent.click(within(rail()).getByText('设置'));
+    const steps = screen.getByLabelText('撤回步数') as HTMLInputElement;
+    expect(steps.value).toBe('20');
+
+    fireEvent.change(steps, { target: { value: '999' } });
+    expect(steps.value).toBe('100');
+    fireEvent.change(steps, { target: { value: '0' } });
+    expect(steps.value).toBe('1');
+    fireEvent.change(steps, { target: { value: '8' } });
+    expect(steps.value).toBe('8');
+  });
+
+  it('按设置保留最近 N 步：把上限设为 2 后连改 3 次，只能撤回 2 步', async () => {
+    window.localStorage.setItem(
+      'storymaker.settings.v1',
+      JSON.stringify({ ...DEFAULT_SETTINGS, undoSteps: 2 }),
+    );
+    await renderApp();
+    fireEvent.change(nameInput(), { target: { value: 'v1' } });
+    fireEvent.change(nameInput(), { target: { value: 'v2' } });
+    fireEvent.change(nameInput(), { target: { value: 'v3' } });
+    expect(undoButton().title).toContain('还可撤回 2 步');
+
+    pressUndo();
+    expect(nameInput().value).toBe('v2');
+    pressUndo();
+    expect(nameInput().value).toBe('v1');
+    expect(undoButton().disabled).toBe(true);
+    pressUndo();
+    expect(nameInput().value).toBe('v1');
+  });
+
+  it('改主题这类界面设置不占撤回步数，撤回内容也不会把主题改回去', async () => {
+    const seeded = seedProjectFile(JSON.stringify(createEmptyProject()));
+    await renderApp();
+    fireEvent.change(nameInput(), { target: { value: '改过名' } });
+    fireEvent.click(within(rail()).getByText('设置'));
+    expect(undoButton().title).toContain('还可撤回 1 步');
+
+    fireEvent.click(screen.getByText('深色'));
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(undoButton().title).toContain('还可撤回 1 步');
+
+    pressUndo();
+    expect(nameInput().value).toBe('未命名项目');
+    // 主题（html 上的属性 + 设置页选中态）保持深色，不跟着内容快照倒回浅色
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(screen.getByRole('button', { name: '深色' }).getAttribute('aria-pressed')).toBe('true');
+    expect(undoButton().disabled).toBe(true);
+
+    // 写回的项目文件里也是：内容已撤回，但 ui.theme 仍是深色
+    await waitFor(
+      () => {
+        const saved = JSON.parse(seeded.disk.get(DEFAULT_PROJECT_PATH) ?? '{}') as {
+          name?: string;
+          ui?: { theme?: string };
+        };
+        expect(saved.name).toBe('未命名项目');
+        expect(saved.ui?.theme).toBe('dark');
+      },
+      { timeout: 3000 },
+    );
+  });
+
+  it('确认框开着时 Ctrl+Z 不会在背后撤回；删除后能撤回恢复，并提示可用 Ctrl+Z', async () => {
+    await renderApp();
+    fireEvent.change(nameInput(), { target: { value: '改过名' } });
+
+    fireEvent.click(screen.getAllByTitle('删除本章')[0]);
+    expect(screen.getByText(/可以用 Ctrl\+Z 撤回/)).toBeTruthy();
+    pressUndo();
+    // 确认框还开着，背后的项目名不能被撤回去
+    expect(nameInput().value).toBe('改过名');
+    fireEvent.click(screen.getByText('取消'));
+    expect(nameInput().value).toBe('改过名');
+
+    // 确认删除章节后再撤回：章节回来了，上一步改名仍然保留
+    fireEvent.click(screen.getAllByTitle('删除本章')[0]);
+    fireEvent.click(screen.getByText('确定'));
+    expect(screen.queryByText('序章')).toBeNull();
+    pressUndo();
+    expect(screen.getByText('序章')).toBeTruthy();
+    expect(nameInput().value).toBe('改过名');
+  });
+
+  it('换项目文件后清空撤回记录：新项目里的 Ctrl+Z 不会回到上一个项目', async () => {
+    await renderApp();
+    fireEvent.change(nameInput(), { target: { value: '旧项目改过' } });
+    host.nextOpen = {
+      filePath: 'D:\\策划\\另一个.json',
+      content: JSON.stringify(createEmptyProject('另一个项目')),
+    };
+
+    fireEvent.click(screen.getByTitle('项目文件：新建 / 打开 / 保存 / 另存为'));
+    fireEvent.click(screen.getByRole('button', { name: '打开项目' }));
+    fireEvent.click(screen.getByText('确定'));
+    await screen.findByDisplayValue('另一个项目');
+
+    expect(undoButton().disabled).toBe(true);
+    pressUndo();
+    expect(nameInput().value).toBe('另一个项目');
   });
 });
 
