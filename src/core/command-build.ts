@@ -237,6 +237,40 @@ export function buildCommandText(def: CommandDef, values: Record<string, string>
   );
 }
 
+/**
+ * 给新选的指令补上下拉参数一开始就显示的默认值。
+ *
+ * 必填的下拉参数没有「不填」项，界面会把第一项显示成已选中；这里把同一项真正写进
+ * 指令文本，避免界面显示有值、校验却说没填、导出还丢了参数。
+ * 没有候选项的必填参数仍然留空，由校验条提醒去填；非必填参数不补默认值。
+ *
+ * optionsOf 返回某个参数当前可选的真实值（不是显示的文本）；
+ * 表情 / 动作依赖同一行里选中的角色，所以放在角色默认值确定之后再取。
+ */
+export function withCommandDefaults(
+  def: CommandDef,
+  values: Record<string, string>,
+  optionsOf: (param: CommandParamDef, characterUid: string) => readonly string[],
+): Record<string, string> {
+  const filled: Record<string, string> = { ...values };
+  for (const param of def.params) {
+    if (param.source === 'expression' || param.source === 'action') continue;
+    if (!param.required || (filled[param.name] ?? '').trim() !== '') continue;
+    const first = optionsOf(param, '').find((option) => option.trim() !== '');
+    if (first !== undefined) filled[param.name] = first;
+  }
+  const characterParam = def.params.find((param) => param.source === 'character');
+  const characterUid =
+    characterParam === undefined ? '' : (filled[characterParam.name] ?? '');
+  for (const param of def.params) {
+    if (param.source !== 'expression' && param.source !== 'action') continue;
+    if (!param.required || (filled[param.name] ?? '').trim() !== '') continue;
+    const first = optionsOf(param, characterUid).find((option) => option.trim() !== '');
+    if (first !== undefined) filled[param.name] = first;
+  }
+  return filled;
+}
+
 /** 把解析出来的参数摊成「参数名 → 值」，方便回填控件 */
 export function paramValuesOf(parsed: ParsedCommandText | null): Record<string, string> {
   const values: Record<string, string> = {};

@@ -9,6 +9,7 @@ import {
   paramValuesOf,
   parseCommandText,
   targetsOfSource,
+  withCommandDefaults,
   type CommandTargets,
 } from '../core/command-build';
 import type { CommandDef, CommandParamDef } from '../core/types';
@@ -85,6 +86,9 @@ function ParamControl({
         onChange={(event) => onChange(event.target.value)}
       >
         {placeholder}
+        {param.required && value === '' && param.options.length > 0 && (
+          <option value="">请选择…</option>
+        )}
         {param.options.length === 0 && <option value="">（选项集为空）</option>}
         {param.options.map((option) => (
           <option key={option} value={option}>
@@ -109,6 +113,9 @@ function ParamControl({
         onChange={(event) => onChange(event.target.value)}
       >
         {placeholder}
+        {param.required && value === '' && rows.length > 0 && (
+          <option value="">请选择…</option>
+        )}
         {rows.length === 0 && <option value="">（对应表里还没有数据）</option>}
         {rows.map((row) => (
           <option key={row.id} value={row.id}>
@@ -131,6 +138,9 @@ function ParamControl({
         onChange={(event) => onChange(event.target.value)}
       >
         {placeholder}
+        {param.required && value === '' && rows.length > 0 && (
+          <option value="">请选择…</option>
+        )}
         {characterUid === '' && <option value="">（先选角色）</option>}
         {characterUid !== '' && rows.length === 0 && <option value="">（这个角色还没配）</option>}
         {rows.map((row) => (
@@ -175,6 +185,24 @@ export function CommandListInput({
   const [draftHeads, setDraftHeads] = useState<Record<number, string>>({});
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
+
+  /**
+   * 参数下拉里当前可选的「真实值」。
+   * 固定选项用选项本身，表引用 / 角色用 uid，表情 / 动作直接用清单里的值。
+   */
+  const optionsOfParam = (param: CommandParamDef, characterUid: string): readonly string[] => {
+    if (param.source === 'fixed') return param.options;
+    if (param.source === 'expression') return expressionsOf(characterUid);
+    if (param.source === 'action') return actionsOf(characterUid);
+    if (isReferenceSource(param.source)) {
+      return targetsOfSource(targets, param.source).map((row) => row.id);
+    }
+    return [];
+  };
+
+  /** 新选主指令 / 分支时，把下拉默认显示的必填项一并写进指令文本 */
+  const initialTextOf = (picked: CommandDef): string =>
+    buildCommandText(picked, withCommandDefaults(picked, {}, optionsOfParam));
 
   const updateAt = (index: number, next: string): void => {
     const copy = [...value];
@@ -223,7 +251,7 @@ export function CommandListInput({
             return;
           }
           if (list.length === 1) {
-            updateAt(index, buildCommandText(list[0], {}));
+            updateAt(index, initialTextOf(list[0]));
             setDraftHeads((prev) => ({ ...prev, [index]: '' }));
             return;
           }
@@ -235,7 +263,7 @@ export function CommandListInput({
         const setBranch = (nextBranch: string): void => {
           const picked = defsOfHead.find((item) => item.branch.trim() === nextBranch);
           if (picked === undefined) return;
-          updateAt(index, buildCommandText(picked, {}));
+          updateAt(index, initialTextOf(picked));
           setDraftHeads((prev) => ({ ...prev, [index]: '' }));
         };
 

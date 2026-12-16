@@ -17,6 +17,7 @@ import {
   paramValuesOf,
   parseCommandText,
   specialEffectNameOf,
+  withCommandDefaults,
 } from './command-build';
 import type { CommandDef, CommandParamDef, ParamSource } from './types';
 
@@ -78,6 +79,55 @@ describe('指令拼装', () => {
   it('参数值里的分隔符也算不合法（用 forbiddenCharOf 查）', () => {
     expect(forbiddenCharOf('a:;')).toBe(':');
     expect(forbiddenCharOf('数量')).toBeNull();
+  });
+
+  it('新选指令时，必填下拉参数取第一项作为默认值，非必填和无候选项不补', () => {
+    const def = makeDef({
+      head: '背包',
+      branch: '',
+      params: [
+        makeParam('物品', 'item'),
+        makeParam('运算符', 'fixed', { options: ['+', '-', '='] }),
+        makeParam('数量', 'number'),
+        makeParam('备注', 'fixed', { options: ['甲', '乙'], required: false }),
+        makeParam('任务', 'quest'),
+      ],
+    });
+    const filled = withCommandDefaults(def, {}, (param) => {
+      if (param.source === 'item') return ['item-1', 'item-2'];
+      if (param.source === 'fixed') return param.options;
+      return [];
+    });
+    expect(filled).toEqual({ 物品: 'item-1', 运算符: '+' });
+    expect(buildCommandText(def, filled)).toBe('背包||物品:item-1;运算符:+');
+  });
+
+  it('必填的表情 / 动作参数按默认角色取第一项，参数顺序不影响结果', () => {
+    const def = makeDef({
+      params: [
+        makeParam('表情', 'expression'),
+        makeParam('角色', 'character'),
+        makeParam('动作', 'action'),
+      ],
+    });
+    const filled = withCommandDefaults(def, {}, (param, characterUid) => {
+      if (param.source === 'character') return ['char-a', 'char-b'];
+      if (characterUid !== 'char-a') return [];
+      if (param.source === 'expression') return ['平静', '开心'];
+      if (param.source === 'action') return ['站立', '挥手'];
+      return [];
+    });
+    expect(filled).toEqual({ 角色: 'char-a', 表情: '平静', 动作: '站立' });
+    // 已经有值（包括用户明确选过的）不覆盖
+    expect(
+      withCommandDefaults(
+        def,
+        { 角色: 'char-b', 表情: '开心', 动作: '挥手' },
+        () => {
+          throw new Error('已有值不应再取默认项');
+        },
+      ),
+    ).toEqual({ 角色: 'char-b', 表情: '开心', 动作: '挥手' });
   });
 });
 

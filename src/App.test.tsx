@@ -834,7 +834,7 @@ describe('界面冒烟测试', () => {
     );
     expect(price.value).toBe('1');
 
-    // 使用效果就是指令列表：选主指令 → 按参数字典逐项填，存回物品行
+    // 使用效果就是指令列表：选主指令 → 必填下拉的默认项直接写进文本，存回物品行
     fireEvent.click(within(itemRow()).getByText('＋ 新增使用效果'));
     const headSelect = screen.getByTitle('选择指令（主指令）') as HTMLSelectElement;
     expect([...headSelect.options].map((option) => option.value)).toContain('背包');
@@ -853,9 +853,16 @@ describe('界面冒烟测试', () => {
     );
     expect(itemOption).toBeTruthy();
     const itemUid = itemOption?.value ?? '';
-    // 必填参数没有「不填」项，只有一个候选时浏览器会直接显示它；先清空再选，确保真的触发 onChange
-    fireEvent.change(itemSelect, { target: { value: '' } });
-    fireEvent.change(itemSelect, { target: { value: itemUid } });
+    // 下拉里一开始显示的默认项已经生效，不需要再点一次
+    expect(itemSelect.value).toBe(itemUid);
+    expect((paramControl('运算符') as HTMLSelectElement).value).toBe('+');
+    await waitFor(
+      () => {
+        const saved = JSON.parse(host.disk.get(DEFAULT_PROJECT_PATH) ?? '{}');
+        expect(saved.items[0].effects).toEqual([`背包||物品:${itemUid};运算符:+`]);
+      },
+      { timeout: 3000 },
+    );
     fireEvent.change(paramControl('运算符'), { target: { value: '=' } });
     fireEvent.change(paramControl('数量'), { target: { value: '5' } });
     await waitFor(
