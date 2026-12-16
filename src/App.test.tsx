@@ -513,7 +513,7 @@ describe('界面冒烟测试', () => {
       expect(screen.getByDisplayValue('测试手枪')).toBeTruthy();
     });
 
-    it('物品本地化：收物品表的名称与描述，key 按物品 ID 现算', async () => {
+    it('物品本地化：收物品类型的导出名称与物品名称 / 详情，key 按规则现算', async () => {
       const project = createEmptyProject();
       project.items = [
         {
@@ -532,11 +532,28 @@ describe('界面冒烟测试', () => {
       await openLocale();
       fireEvent.click(screen.getByText('物品本地化'));
 
+      // 默认四种物品类型的导出名称都是 key，中文就是显示名称
+      expect(screen.getByText('TXT_ItemType_货币')).toBeTruthy();
+      expect(screen.getByText('TXT_ItemType_道具')).toBeTruthy();
+      expect(screen.getByText('TXT_ItemType_好感度')).toBeTruthy();
+      expect(screen.getByText('TXT_ItemType_其他变量')).toBeTruthy();
+      expect(screen.getByDisplayValue('货币')).toBeTruthy();
+
       expect(screen.getByText('TXT_ItemName_Item_Coin')).toBeTruthy();
       expect(screen.getByText('TXT_ItemInfo_Item_Coin')).toBeTruthy();
-      // 中文就是物品表里的物品名称 / 物品描述
+      // 中文就是物品类型显示名称 / 物品名称 / 物品详情
       expect(screen.getByDisplayValue('金币')).toBeTruthy();
       expect(screen.getByDisplayValue('通用货币')).toBeTruthy();
+
+      // 改物品类型的英文与中文：写回类型配置表那一行的 nameEn / name，key 不变
+      const typeRow = screen.getByText('TXT_ItemType_货币').closest('tr') as HTMLElement;
+      fireEvent.change(typeRow.querySelectorAll('textarea')[1], {
+        target: { value: 'Currency' },
+      });
+      fireEvent.change(typeRow.querySelectorAll('textarea')[0], {
+        target: { value: '金钱' },
+      });
+      expect(screen.getByDisplayValue('Currency')).toBeTruthy();
 
       // 填英文：写回物品表那一行
       const nameRow = screen.getByText('TXT_ItemName_Item_Coin').closest('tr') as HTMLElement;
@@ -549,6 +566,8 @@ describe('界面冒烟测试', () => {
       });
       fireEvent.click(within(rail()).getByText('物品'));
       expect(screen.getByDisplayValue('金币（新）')).toBeTruthy();
+      // 物品类型配置表的显示名称也跟着改成了新的中文
+      expect(screen.getByDisplayValue('金钱')).toBeTruthy();
     });
 
     it('搜索框对着当前这一页模糊搜索 key 与三语文本', async () => {
@@ -705,7 +724,7 @@ describe('界面冒烟测试', () => {
     });
   });
 
-  it('物品表有「物品名称 / 物品描述」两列，改描述写回项目', async () => {
+  it('物品表有物品类型 / 物品图标 / 物品价格 / 物品详情 / 使用效果，改物品详情写回项目', async () => {
     const project = createEmptyProject();
     project.items = [{ uid: 'i1', id: 'Item_Coin', name: '金币', description: '通用货币' }];
     const host = seedProjectFile(JSON.stringify(project));
@@ -714,7 +733,14 @@ describe('界面冒烟测试', () => {
     fireEvent.click(within(rail()).getByText('物品'));
 
     expect(screen.getByText('物品名称')).toBeTruthy();
-    expect(screen.getByText('物品描述')).toBeTruthy();
+    // 物品类型配置表的表头也叫「物品类型」，和物品表的列名各出现一次
+    expect(screen.getAllByText('物品类型')).toHaveLength(2);
+    expect(screen.getAllByText('物品图标').length).toBeGreaterThan(0);
+    expect(screen.getByText('物品价格')).toBeTruthy();
+    expect(screen.getByText('物品详情')).toBeTruthy();
+    expect(screen.getByText('使用效果')).toBeTruthy();
+    expect(screen.getByDisplayValue('PIC_Item_Coin')).toBeTruthy();
+    expect(screen.getByText('＋ 新增使用效果')).toBeTruthy();
     fireEvent.change(screen.getByDisplayValue('通用货币'), {
       target: { value: '到处都能用' },
     });
@@ -722,6 +748,121 @@ describe('界面冒烟测试', () => {
     await waitFor(() => expect(host.written.length).toBeGreaterThan(0), { timeout: 3000 });
     const saved = JSON.parse(host.disk.get(DEFAULT_PROJECT_PATH) ?? '{}');
     expect(saved.items[0].description).toBe('到处都能用');
+  });
+
+  it('物品页：类型配置表在物品表上方，新增类型能选进物品行；价格取整；使用效果按指令字典填写', async () => {
+    const project = createEmptyProject();
+    project.commands.push({
+      uid: 'cmd-bag',
+      category: '指令',
+      head: '背包',
+      branch: '',
+      note: '',
+      params: [
+        { uid: 'p-item', name: '物品', source: 'item', options: [], required: true, note: '' },
+        {
+          uid: 'p-op',
+          name: '运算符',
+          source: 'fixed',
+          options: ['+', '-', '='],
+          required: true,
+          note: '',
+        },
+        { uid: 'p-num', name: '数量', source: 'number', options: [], required: true, note: '' },
+      ],
+    });
+    project.items = [{ uid: 'i1', id: 'Item_Coin', name: '金币' }];
+    const host = seedProjectFile(JSON.stringify(project));
+
+    const { container } = await renderApp();
+    fireEvent.click(within(rail()).getByText('物品'));
+
+    const editor = container.querySelector('.editor') as HTMLElement;
+    const config = editor.querySelector('.config-panel') as HTMLElement;
+    expect(config.querySelector('h3')?.textContent).toBe('物品类型');
+    expect(config.querySelectorAll('tbody tr')).toHaveLength(4);
+    // 物品类型配置表在物品表上方
+    const tables = [...editor.querySelectorAll('table.lines')] as HTMLElement[];
+    expect(tables[0]).toBe(config.querySelector('table.lines'));
+    expect(tables[1].textContent).toContain('物品价格');
+
+    fireEvent.click(within(config).getByText('＋ 新增物品类型'));
+    expect(config.querySelectorAll('tbody tr')).toHaveLength(5);
+    const typeInputs = () =>
+      [...config.querySelectorAll('tbody tr:last-child input')] as HTMLInputElement[];
+    expect(typeInputs()[0].value).toBe('新物品类型');
+    expect(typeInputs()[1].value).toBe('TXT_ItemType_新物品类型');
+    fireEvent.change(typeInputs()[0], { target: { value: '装备' } });
+    fireEvent.change(typeInputs()[1], { target: { value: 'TXT_ItemType_Equip' } });
+    await waitFor(
+      () => {
+        const saved = JSON.parse(host.disk.get(DEFAULT_PROJECT_PATH) ?? '{}');
+        expect(saved.itemTypes.at(-1)).toMatchObject({
+          name: '装备',
+          exportName: 'TXT_ItemType_Equip',
+        });
+      },
+      { timeout: 3000 },
+    );
+    const addedUid = JSON.parse(host.disk.get(DEFAULT_PROJECT_PATH) ?? '{}').itemTypes.at(-1)
+      .uid as string;
+
+    const itemTable = () => editor.querySelectorAll('table.lines')[1] as HTMLElement;
+    const itemRow = () => itemTable().querySelector('tbody tr') as HTMLElement;
+    const typeSelect = () => itemTable().querySelector('tbody tr select') as HTMLSelectElement;
+    expect(typeSelect().value).toBe('');
+    expect([...typeSelect().options].map((option) => option.textContent)).toContain('装备');
+    fireEvent.change(typeSelect(), { target: { value: addedUid } });
+    await waitFor(
+      () => {
+        const saved = JSON.parse(host.disk.get(DEFAULT_PROJECT_PATH) ?? '{}');
+        expect(saved.items[0].itemTypeUid).toBe(addedUid);
+      },
+      { timeout: 3000 },
+    );
+
+    const price = within(itemRow()).getByTitle('物品价格（整数）') as HTMLInputElement;
+    fireEvent.change(price, { target: { value: '1.9' } });
+    await waitFor(
+      () => {
+        const saved = JSON.parse(host.disk.get(DEFAULT_PROJECT_PATH) ?? '{}');
+        expect(saved.items[0].price).toBe(1);
+      },
+      { timeout: 3000 },
+    );
+    expect(price.value).toBe('1');
+
+    // 使用效果就是指令列表：选主指令 → 按参数字典逐项填，存回物品行
+    fireEvent.click(within(itemRow()).getByText('＋ 新增使用效果'));
+    const headSelect = screen.getByTitle('选择指令（主指令）') as HTMLSelectElement;
+    expect([...headSelect.options].map((option) => option.value)).toContain('背包');
+    fireEvent.change(headSelect, { target: { value: '背包' } });
+
+    // 参数名旁边带默认说明，按参数名文字找它右边的那个控件
+    const paramControl = (name: string) => {
+      const label = [...document.querySelectorAll('.command-param-name')].find(
+        (element) => element.textContent === name,
+      );
+      return label?.nextElementSibling as HTMLSelectElement | HTMLInputElement;
+    };
+    const itemSelect = paramControl('物品') as HTMLSelectElement;
+    const itemOption = [...itemSelect.options].find((option) =>
+      option.textContent?.includes('Item_Coin'),
+    );
+    expect(itemOption).toBeTruthy();
+    const itemUid = itemOption?.value ?? '';
+    // 必填参数没有「不填」项，只有一个候选时浏览器会直接显示它；先清空再选，确保真的触发 onChange
+    fireEvent.change(itemSelect, { target: { value: '' } });
+    fireEvent.change(itemSelect, { target: { value: itemUid } });
+    fireEvent.change(paramControl('运算符'), { target: { value: '=' } });
+    fireEvent.change(paramControl('数量'), { target: { value: '5' } });
+    await waitFor(
+      () => {
+        const saved = JSON.parse(host.disk.get(DEFAULT_PROJECT_PATH) ?? '{}');
+        expect(saved.items[0].effects).toEqual([`背包||物品:${itemUid};运算符:=;数量:5`]);
+      },
+      { timeout: 3000 },
+    );
   });
 
   it('新增章节会出现在侧边栏', async () => {
@@ -2711,15 +2852,16 @@ describe('立绘：图片分类与「图片」子表', () => {
     fireEvent.click(nav);
   };
 
-  it('侧栏分四个子模块；「图片分类」里新项目自带「角色立绘」，新增分类会填好默认路径', async () => {
+  it('侧栏分五个子模块；「图片分类」里新项目自带角色立绘 / 武器图标 / 物品图标，新增分类会填好默认路径', async () => {
     const container = await openImages();
 
-    // 四个子模块竖着排
+    // 五个子模块竖着排
     expect([...container.querySelectorAll('.battle-nav')].map((nav) => nav.textContent?.replace(/\d+$/, ''))).toEqual([
       '图片分类',
       '自定义图片',
       '表情立绘',
       '武器图标',
+      '物品图标',
     ]);
 
     goPage('图片分类');
@@ -2735,9 +2877,12 @@ describe('立绘：图片分类与「图片」子表', () => {
     // 武器图标这个分类也是预置的
     expect(inputsOf(1)[0].value).toBe('武器图标');
     expect(inputsOf(1)[1].value).toBe('/Game/GameContent/Asset/Image/WeaponIcon');
+    // 物品图标这个分类也是预置的
+    expect(inputsOf(2)[0].value).toBe('物品图标');
+    expect(inputsOf(2)[1].value).toBe('/Game/GameContent/Asset/Image/ItemIcon');
 
     fireEvent.click(screen.getByText('＋ 新增分类'));
-    const added = inputsOf(2);
+    const added = inputsOf(3);
     // 两条预置分类之后，新增的叫「新分类」
     expect(added[0].value).toBe('新分类');
     expect(added[1].value).toBe('/Game/GameContent/Asset/Image/新分类');
@@ -2766,6 +2911,7 @@ describe('立绘：图片分类与「图片」子表', () => {
       '（未选图片分类）',
       '角色立绘',
       '武器图标',
+      '物品图标',
       '对话背景',
     ]);
     // 新加的图默认选第一个分类

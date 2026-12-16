@@ -15,6 +15,7 @@
 import { texturePath } from './asset-path';
 import { collectExpressionImages } from './expression-images';
 import { collectWeaponIcons } from './weapon-icons';
+import { collectItemIcons } from './item-icons';
 import type { Project } from './types';
 
 export const IMAGE_SHEET = '图片';
@@ -67,6 +68,13 @@ export function buildImageRows(project: Project): string[][] {
 
   // 武器图标同理：每把武器一条 PIC_<武器ID>
   for (const icon of collectWeaponIcons(project)) {
+    if (taken.has(icon.id)) continue;
+    taken.add(icon.id);
+    rows.push([icon.id, icon.categoryName, icon.note, icon.path]);
+  }
+
+  // 物品图标同理：每个物品一条 PIC_<物品ID>
+  for (const icon of collectItemIcons(project)) {
     if (taken.has(icon.id)) continue;
     taken.add(icon.id);
     rows.push([icon.id, icon.categoryName, icon.note, icon.path]);

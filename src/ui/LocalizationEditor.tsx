@@ -49,6 +49,11 @@ interface Props {
     value: string,
   ) => void;
   /**
+   * 改「物品本地化」里物品类型的一条：中文写回配置表的「显示名称」，
+   * 英文日文挂在同一行上；key 就是导出名称。
+   */
+  onUpdateItemTypeText: (uid: string, lang: LangKey, value: string) => void;
+  /**
    * 底下校验条里点过来的那一行：切到它所在的页、滚到它并闪一下。
    * 短暂高亮后由上层清成 null。
    */
@@ -104,6 +109,7 @@ export function LocalizationEditor({
   onUpdateWeaponText,
   onUpdateAttributeText,
   onUpdateItemText,
+  onUpdateItemTypeText,
   focusUid = null,
 }: Props) {
   const [page, setPage] = useRememberedChoice<LocalePage>('locale:page', 'story');
@@ -119,7 +125,7 @@ export function LocalizationEditor({
   const weaponEntries = useMemo(() => collectWeaponLocaleEntries(project), [project]);
   /** 属性表的「显示文本」：key = TXT_Attribute_<属性名> */
   const attributeEntries = useMemo(() => collectAttributeTextEntries(project), [project]);
-  /** 物品表的「物品名称 / 物品描述」：key = TXT_ItemName_<物品ID> / TXT_ItemInfo_<物品ID> */
+  /** 物品类型的导出名称 + 物品表的「物品名称 / 物品详情」 */
   const itemEntries = useMemo(() => collectItemLocaleEntries(project), [project]);
 
   const uiTexts = project.uiTexts;
@@ -344,9 +350,9 @@ export function LocalizationEditor({
             </>
           ) : (
             <>
-              共 {itemEntries.length} 条物品名称 / 描述：从物品模块的物品表自动收集，
-              key 按物品 ID 现算（TXT_ItemName_物品ID / TXT_ItemInfo_物品ID），
-              中文就是表里那两段文字，
+              共 {itemEntries.length} 条物品文本：物品类型的导出名称与物品表的物品名称 / 物品详情，
+              物品的 key 按物品 ID 现算（TXT_ItemName_物品ID / TXT_ItemInfo_物品ID），
+              中文就是表里那几段文字，
               {itemUntranslated > 0 ? (
                 <strong className="warn-text">{itemUntranslated} 条缺英文或日文</strong>
               ) : (
@@ -388,7 +394,7 @@ export function LocalizationEditor({
             type="button"
             className={page === 'item' ? 'locale-nav active' : 'locale-nav'}
             onClick={() => setPage('item')}
-            title="物品表的「物品名称 / 物品描述」：key 按物品 ID 现算，改中文就是改物品表"
+            title="物品类型的导出名称与物品表的「物品名称 / 物品详情」：改中文就是改物品页对应的表"
           >
             物品本地化
             <span className="count">{itemEntries.length}</span>
@@ -705,15 +711,15 @@ export function LocalizationEditor({
           ) : page === 'item' ? (
             itemEntries.length === 0 ? (
               <div className="empty-state">
-                还没有物品。先去「物品」模块建几条，这里会自动收出来。
+                还没有物品文本。先去「物品」模块建几条物品类型或物品，这里会自动收出来。
               </div>
             ) : shownItemEntries.length === 0 ? (
-              <div className="empty-state">没有匹配「{query.trim()}」的物品名称或描述。</div>
+              <div className="empty-state">没有匹配「{query.trim()}」的物品文本。</div>
             ) : (
               <table className="lines">
                 <thead>
                   <tr>
-                    <th className="col-key">文本 key（按物品 ID 生成）</th>
+                    <th className="col-key">文本 key（物品类型导出名称 / 物品 ID）</th>
                     {LANGS.map((item) => (
                       <th key={item.lang}>{item.label}</th>
                     ))}
@@ -722,9 +728,11 @@ export function LocalizationEditor({
                 <tbody>
                   {shownItemEntries.map((entry) => {
                     const text: LocalizedText = { zh: entry.zh, en: entry.en, ja: entry.ja };
-                    const zhHint =
-                      entry.field === 'description'
-                        ? '中文改的是物品表的「物品描述」'
+                    const isType = entry.source === 'option';
+                    const zhHint = isType
+                      ? '中文改的是物品类型配置表的「显示名称」'
+                      : entry.field === 'description'
+                        ? '中文改的是物品表的「物品详情」'
                         : '中文改的是物品表的「物品名称」';
                     return (
                       <tr
@@ -732,8 +740,8 @@ export function LocalizationEditor({
                           focusUid === entry.uid ? ' flash' : ''
                         }`}
                         data-text-uid={entry.uid}
-                        // 同一件物品有「物品名称」和「物品描述」两条，key 要拼 uid + 字段才唯一
-                        key={`${entry.uid}-${entry.field}`}
+                        // 同一件物品有「物品名称」和「物品详情」两条，物品类型另有自己的一行
+                        key={isType ? `type-${entry.uid}` : `${entry.uid}-${entry.field ?? 'name'}`}
                       >
                         <td className="cell-id loc-key">
                           {entry.key}
@@ -745,14 +753,18 @@ export function LocalizationEditor({
                               value={text[item.lang]}
                               placeholder={item.lang === 'zh' ? '中文原文' : '待翻译'}
                               title={item.lang === 'zh' ? zhHint : undefined}
-                              onChange={(event) =>
+                              onChange={(event) => {
+                                if (isType) {
+                                  onUpdateItemTypeText(entry.uid, item.lang, event.target.value);
+                                  return;
+                                }
                                 onUpdateItemText(
                                   entry.uid,
-                                  entry.field,
+                                  entry.field ?? 'name',
                                   item.lang,
                                   event.target.value,
-                                )
-                              }
+                                );
+                              }}
                             />
                           </td>
                         ))}

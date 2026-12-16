@@ -394,10 +394,16 @@ export interface LookupRow {
    */
   nameEn?: string;
   nameJa?: string;
-  /** 物品描述（只有物品表用）及其英文 / 日文 */
+  /** 物品详情（只有物品表用）及其英文 / 日文 */
   description?: string;
   descriptionEn?: string;
   descriptionJa?: string;
+  /** 物品类型，存 Project.itemTypes 里某一行的 uid */
+  itemTypeUid?: string;
+  /** 物品价格（只有物品表用；不填就是 0） */
+  price?: number;
+  /** 使用效果（只有物品表用）：指令文本列表，格式与剧情里的指令一样 */
+  effects?: string[];
   /**
    * 资源分类（立绘的「图片分类」、音效的「音效类型」，存 AssetCategoryRow 的 uid）。
    *
@@ -432,10 +438,11 @@ export interface AssetCategoryRow {
    * 系统保留的分类：
    *   expressionImages - 表情图片用的「角色立绘」
    *   weaponIcons      - 武器图标用的「武器图标」
+   *   itemIcons        - 物品图标用的「物品图标」
    *
    * 名字和路径都能改，靠这个标记认出来——改完名图片仍然挂在它下面。
    */
-  system?: 'expressionImages' | 'weaponIcons';
+  system?: 'expressionImages' | 'weaponIcons' | 'itemIcons';
 }
 
 /**
@@ -750,6 +757,8 @@ export interface Project {
   expressions: ExpressionRow[];
   /** 数据表：物品、任务、立绘、音效 */
   items: LookupRow[];
+  /** 物品类型配置：显示名称给下拉用，导出名称写进物品表并作为本地化 key */
+  itemTypes: GasOptionRow[];
   quests: LookupRow[];
   images: LookupRow[];
   sounds: LookupRow[];

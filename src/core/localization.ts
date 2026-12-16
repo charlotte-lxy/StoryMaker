@@ -194,15 +194,19 @@ export function collectWeaponLocaleEntries(project: Project): WeaponLocaleEntry[
 /**
  * 「物品本地化」页的一行（统一形状）。
  *
- * 物品表的一行出两条：物品名（key `TXT_ItemName_<物品ID>`）与物品描述
- * （key `TXT_ItemInfo_<物品ID>`），中文就是表里那一段文字。
- * 中文与译文都挂回物品表，所以这一页改中文＝改物品表。
+ * 两种来源：
+ *   - 物品类型配置表的一行：key = 导出名称，中文 = 显示名称；
+ *   - 物品表的一行：物品名（key `TXT_ItemName_<物品ID>`）与物品详情
+ *     （key `TXT_ItemInfo_<物品ID>`），中文就是表里那一段文字。
+ * 中文与译文都挂回原来的表，所以这一页改中文＝改那边。
  */
 export interface ItemLocaleEntry {
-  /** 物品表那一行的 uid（物品名 / 描述都用它） */
+  /** 那一行的 uid（物品名 / 详情都用物品那一行的 uid） */
   uid: string;
-  /** 改的是物品名还是物品描述 */
-  field: 'name' | 'description';
+  /** 改的是物品类型配置还是物品本身 */
+  source: 'option' | 'item';
+  /** 物品详情那一条：改的是 description 而不是 name */
+  field?: 'name' | 'description';
   key: string;
   kindLabel: string;
   zh: string;
@@ -211,18 +215,33 @@ export interface ItemLocaleEntry {
 }
 
 /**
- * 「物品本地化」页的全部行：物品表顺序，每行先物品名、再物品描述。
+ * 「物品本地化」页的全部行：先物品类型的导出名称，再按物品表顺序，每行先物品名、再物品详情。
  *
  * 物品 ID 空着的行拼不出 key，跳过。
  */
 export function collectItemLocaleEntries(project: Project): ItemLocaleEntry[] {
   const list: ItemLocaleEntry[] = [];
 
+  for (const type of project.itemTypes) {
+    const key = type.exportName.trim();
+    if (key === '') continue;
+    list.push({
+      uid: type.uid,
+      source: 'option',
+      key,
+      kindLabel: '物品类型',
+      zh: type.name,
+      en: type.nameEn,
+      ja: type.nameJa,
+    });
+  }
+
   for (const item of project.items) {
     const id = item.id.trim();
     if (id === '') continue;
     list.push({
       uid: item.uid,
+      source: 'item',
       field: 'name',
       key: itemNameKeyOf(id),
       kindLabel: '物品名称',
@@ -232,9 +251,10 @@ export function collectItemLocaleEntries(project: Project): ItemLocaleEntry[] {
     });
     list.push({
       uid: item.uid,
+      source: 'item',
       field: 'description',
       key: itemInfoKeyOf(id),
-      kindLabel: '物品描述',
+      kindLabel: '物品详情',
       zh: item.description ?? '',
       en: item.descriptionEn ?? '',
       ja: item.descriptionJa ?? '',

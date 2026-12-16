@@ -258,6 +258,7 @@ describe('导出：跳到首句与跳到段落', () => {
         ]),
       ],
       items: [],
+      itemTypes: [],
       quests: [],
       images: [],
       imageCategories: [],
@@ -434,6 +435,7 @@ describe('导出：指令里指向对话行的目标翻译成对话 ID', () => {
         ]),
       ],
       items: [],
+      itemTypes: [],
       quests: [],
       images: [],
       imageCategories: [],
@@ -536,6 +538,7 @@ describe('导出：特殊演出效果', () => {
       sounds: [],
       commands: [commandDef('指令', '其他', '特殊', [paramDef('特殊指令ID', 'text')])],
       items: [],
+      itemTypes: [],
       quests: [],
       images: [],
       imageCategories: [],
@@ -636,6 +639,7 @@ describe('导出三张表', () => {
         ]),
       ],
       items: [],
+      itemTypes: [],
       quests: [],
       images: [],
       imageCategories: [],
@@ -1121,8 +1125,25 @@ describe('导出三张表', () => {
     ]);
   });
 
-  it('物品名 / 物品描述按物品 ID 生成文本 key，并进「物品」子表与本地化表', () => {
+  it('物品子表写名称 / 类型 / 图标 / 价格 / 详情 / 使用效果，并把物品类型的导出名称收进本地化', () => {
     const project = makeProject();
+    project.commands.push(
+      commandDef('指令', '背包', '', [
+        paramDef('物品', 'item'),
+        paramDef('运算符', 'fixed', ['+', '-', '=']),
+        paramDef('数量', 'number'),
+      ]),
+    );
+    project.itemTypes = [
+      {
+        uid: 't-coin',
+        name: '货币',
+        exportName: 'TXT_ItemType_货币',
+        nameEn: 'Currency',
+        nameJa: '通貨',
+      },
+      { uid: 't-empty', name: '未配置导出名', exportName: '', nameEn: '', nameJa: '' },
+    ];
     project.items = [
       {
         uid: 'i1',
@@ -1131,21 +1152,49 @@ describe('导出三张表', () => {
         nameEn: 'Coin',
         nameJa: 'コイン',
         description: '通用货币',
-        descriptionEn: '',
+        descriptionEn: 'Common currency',
         descriptionJa: '',
+        itemTypeUid: 't-coin',
+        price: 10,
+        effects: [
+          '背包||物品:i1;运算符:=;数量:5',
+          '背包||物品:Item_Coin;运算符:+;数量:1',
+        ],
       },
-      { uid: 'i2', id: '', name: '没 ID 的物品' },
+      { uid: 'i2', id: '', name: '没 ID 的物品', price: 3, effects: [] },
     ];
 
     const rows = buildItemRows(project);
-    expect(rows[0]).toEqual(['', '物品名称', '物品描述']);
-    expect(rows[1]).toEqual(['Item_Coin', 'TXT_ItemName_Item_Coin', 'TXT_ItemInfo_Item_Coin']);
-    // 没填物品 ID 的行拼不出 key，原样写文字（校验条会提醒缺 ID）
-    expect(rows[2]).toEqual(['', '没 ID 的物品', '']);
+    expect(rows[0]).toEqual([
+      '---',
+      '物品名称',
+      '物品类型',
+      '物品图标',
+      '物品价格',
+      '物品详情',
+      '使用效果',
+    ]);
+    expect(rows[1]).toEqual([
+      'Item_Coin',
+      'TXT_ItemName_Item_Coin',
+      'TXT_ItemType_货币',
+      'PIC_Item_Coin',
+      '10',
+      'TXT_ItemInfo_Item_Coin',
+      formatArrayLiteral([
+        '背包||物品:Item_Coin;运算符:=;数量:5',
+        '背包||物品:Item_Coin;运算符:+;数量:1',
+      ]),
+    ]);
+    // 没填物品 ID 的行拼不出文本 key 与图标，原样写文字、其余留空
+    expect(rows[2]).toEqual(['', '没 ID 的物品', '', '', '3', '', '']);
 
     const locale = buildRows(project).locale;
+    expect(locale).toContainEqual(['TXT_ItemType_货币', '货币', 'Currency', '通貨']);
     expect(locale).toContainEqual(['TXT_ItemName_Item_Coin', '金币', 'Coin', 'コイン']);
-    expect(locale).toContainEqual(['TXT_ItemInfo_Item_Coin', '通用货币', '', '']);
+    expect(locale).toContainEqual(['TXT_ItemInfo_Item_Coin', '通用货币', 'Common currency', '']);
+    // 导出名称为空的物品类型拼不出文本 key，不进本地化表
+    expect(locale.some((row) => row[1] === '未配置导出名')).toBe(false);
   });
 
   it('生成含各张子表的 xlsx', async () => {

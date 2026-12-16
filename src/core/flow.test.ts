@@ -55,6 +55,7 @@ function makeProject(chapters: Chapter[]): Project {
     name: '流程测试',
     characters: [],
     items: [],
+    itemTypes: [],
     quests: [],
     images: [],
     imageCategories: [],

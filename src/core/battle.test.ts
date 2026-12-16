@@ -137,6 +137,7 @@ function makeProject(): Project {
     name: '战斗测试',
     characters: [],
     items: [],
+    itemTypes: [],
     quests: [],
     images: [],
     imageCategories: [],

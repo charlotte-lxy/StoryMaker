@@ -13,6 +13,8 @@ import {
 } from '../core/command-build';
 import { EXPRESSION_IMAGE_CATEGORY, EXPRESSION_IMAGE_ROOT } from '../core/expression-images';
 import { WEAPON_ICON_CATEGORY, WEAPON_ICON_ROOT } from '../core/weapon-icons';
+import { ITEM_ICON_CATEGORY, ITEM_ICON_ROOT } from '../core/item-icons';
+import { createDefaultItemTypes, ITEM_TYPE_EXPORT_PREFIX } from '../core/item-types';
 import { defaultImageCategoryPath } from '../core/image-export';
 import { DEFAULT_FONT_FOLDER } from '../core/font';
 import { defaultSoundCategoryPath } from '../core/sound-export';
@@ -38,6 +40,7 @@ import {
   type EngineKind,
   type ExportSettingRow,
   type ExpressionRow,
+  type GasOptionRow,
   type Group,
   type LangKey,
   type Line,
@@ -114,6 +117,7 @@ export function createEmptyProject(
     characters: [],
     expressions: [],
     items: [],
+    itemTypes: createDefaultItemTypes(),
     quests: [],
     images: [],
     // 表情图片 / 武器图标各占一个保留分类，先建好（名字与路径都能改）
@@ -129,6 +133,12 @@ export function createEmptyProject(
         name: WEAPON_ICON_CATEGORY,
         path: WEAPON_ICON_ROOT,
         system: 'weaponIcons',
+      },
+      {
+        uid: newUid(),
+        name: ITEM_ICON_CATEGORY,
+        path: ITEM_ICON_ROOT,
+        system: 'itemIcons',
       },
     ],
     soundCategories: [],
@@ -729,6 +739,11 @@ export function addLookupRow(project: Project, kind: LookupKind): Project {
     let n = rows.length + 1;
     while (taken.has(`${prefix}${n}`)) n += 1;
     const row: LookupRow = { uid: newUid(), id: `${prefix}${n}`, name: '' };
+    if (kind === 'items') {
+      row.itemTypeUid = '';
+      row.price = 0;
+      row.effects = [];
+    }
     // 立绘 / 音效：默认选第一个分类，省得刚加一行就报「没选分类」
     if (kind === 'images') row.categoryUid = draft.imageCategories[0]?.uid ?? '';
     if (kind === 'sounds') row.categoryUid = draft.soundCategories[0]?.uid ?? '';
@@ -789,6 +804,66 @@ export function updateItemText(
     if (lang === 'zh') row.description = value;
     else if (lang === 'en') row.descriptionEn = value;
     else row.descriptionJa = value;
+  });
+}
+
+/* ---------- 物品类型配置 ---------- */
+
+/** 新增一种物品类型；显示名称与导出名称先给个能改的占位 */
+export function addItemType(project: Project): Project {
+  return mutate(project, (draft) => {
+    const takenName = new Set(draft.itemTypes.map((row) => row.name.trim()));
+    const takenExport = new Set(draft.itemTypes.map((row) => row.exportName.trim()));
+    let n = 1;
+    let name = '新物品类型';
+    while (takenName.has(name) || takenExport.has(`${ITEM_TYPE_EXPORT_PREFIX}${name}`)) {
+      n += 1;
+      name = `新物品类型${n}`;
+    }
+    draft.itemTypes.push({
+      uid: newUid(),
+      name,
+      exportName: `${ITEM_TYPE_EXPORT_PREFIX}${name}`,
+      nameEn: '',
+      nameJa: '',
+    });
+  });
+}
+
+export function updateItemType(
+  project: Project,
+  uid: string,
+  patch: Partial<GasOptionRow>,
+): Project {
+  return mutate(project, (draft) => {
+    const row = draft.itemTypes.find((item) => item.uid === uid);
+    if (row !== undefined) Object.assign(row, patch);
+  });
+}
+
+/** 删掉一种物品类型；物品里指过它的那一格一起清空 */
+export function removeItemType(project: Project, uid: string): Project {
+  return mutate(project, (draft) => {
+    draft.itemTypes = draft.itemTypes.filter((row) => row.uid !== uid);
+    for (const item of draft.items) {
+      if (item.itemTypeUid === uid) item.itemTypeUid = '';
+    }
+  });
+}
+
+/** 本地化页改物品类型名称：中文写回显示名称，英文日文写在同一行上 */
+export function updateItemTypeNameText(
+  project: Project,
+  typeUid: string,
+  lang: LangKey,
+  value: string,
+): Project {
+  return mutate(project, (draft) => {
+    const row = draft.itemTypes.find((item) => item.uid === typeUid);
+    if (row === undefined) return;
+    if (lang === 'zh') row.name = value;
+    else if (lang === 'en') row.nameEn = value;
+    else row.nameJa = value;
   });
 }
 

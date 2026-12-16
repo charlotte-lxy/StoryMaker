@@ -35,6 +35,8 @@ import {
   EXPRESSION_IMAGE_ROOT,
 } from './expression-images';
 import { WEAPON_ICON_CATEGORY, WEAPON_ICON_ROOT } from './weapon-icons';
+import { ITEM_ICON_CATEGORY, ITEM_ICON_ROOT } from './item-icons';
+import { createDefaultItemTypes } from './item-types';
 import { isModuleId } from './modules';
 import { firstLineRef, groupUidOfFirstLine, makeLineId, newUid, renumberGroup, type IdChange } from './ids';
 import { collectRefMaps, collectRefUids } from './refs';
@@ -157,8 +159,8 @@ export function normalizeProject(input: unknown): NormalizeResult | null {
   const rawDisabled: unknown = project.disabledModules;
   project.disabledModules = (Array.isArray(rawDisabled) ? rawDisabled : []).filter(isModuleId);
 
-  // 物品表后来多了「物品名称 / 物品描述」的三语字段（中文就是 name / description），
-  // 老项目里没有，补成空串，免得界面读到 undefined。
+  // 物品表后来多了「物品名称 / 物品详情」的三语字段（中文就是 name / description），
+  // 又加了物品类型 / 价格 / 使用效果；老项目里没有，补成空值，免得界面读到 undefined。
   project.items = (Array.isArray(project.items) ? project.items : [])
     .filter(isRecord)
     .map((row) => ({
@@ -170,7 +172,27 @@ export function normalizeProject(input: unknown): NormalizeResult | null {
       description: asString(row.description),
       descriptionEn: asString(row.descriptionEn),
       descriptionJa: asString(row.descriptionJa),
+      itemTypeUid: asString(row.itemTypeUid),
+      price:
+        typeof row.price === 'number' && Number.isFinite(row.price)
+          ? Math.trunc(row.price)
+          : 0,
+      effects: Array.isArray(row.effects)
+        ? row.effects.filter((item): item is string => typeof item === 'string')
+        : [],
     }));
+
+  // 物品类型配置表也是后加的：老项目没有就给默认四类，已有的行补齐字段
+  const rawItemTypes: unknown = project.itemTypes;
+  project.itemTypes = Array.isArray(rawItemTypes)
+    ? rawItemTypes.filter(isRecord).map((row) => ({
+        uid: asUid(row.uid),
+        name: asString(row.name),
+        exportName: asString(row.exportName),
+        nameEn: asString(row.nameEn),
+        nameJa: asString(row.nameJa),
+      }))
+    : createDefaultItemTypes();
 
   // 图片分类 / 音效类型是后加的表：老项目没有就补空表；已有的行补齐字段
   for (const key of ['imageCategories', 'soundCategories'] as const) {
@@ -182,7 +204,9 @@ export function normalizeProject(input: unknown): NormalizeResult | null {
         name: asString(row.name),
         path: asString(row.path),
         // 系统保留的分类（表情图片用的「角色立绘」）——名字可以改，靠这个标记认
-        ...(row.system === 'expressionImages' || row.system === 'weaponIcons'
+        ...(row.system === 'expressionImages' ||
+        row.system === 'weaponIcons' ||
+        row.system === 'itemIcons'
           ? { system: row.system }
           : {}),
       }));
@@ -194,6 +218,7 @@ export function normalizeProject(input: unknown): NormalizeResult | null {
   project.expressions = readExpressions(project);
   ensureExpressionImageCategory(project);
   ensureWeaponIconCategory(project);
+  ensureItemIconCategory(project);
 
   // UI 本地化：老项目里没有这栏，给个空表；已有的行也补齐字段，
   // 免得手改过的 JSON 让界面读到 undefined 的文本对象。
@@ -693,6 +718,19 @@ function migrateRefs(project: Project): void {
         );
       }
     }
+  }
+
+  // 物品的使用效果也是指令文本；物品类型若手写的是名字 / 导出名，归一成 uid
+  const itemTypeUids = new Set(project.itemTypes.map((row) => row.uid));
+  const itemTypeRefs = new Map<string, string>();
+  for (const row of project.itemTypes) {
+    for (const ref of [row.name.trim(), row.exportName.trim()]) {
+      if (ref !== '' && !itemTypeRefs.has(ref)) itemTypeRefs.set(ref, row.uid);
+    }
+  }
+  for (const item of project.items) {
+    item.itemTypeUid = toRowUid(item.itemTypeUid ?? '', itemTypeUids, itemTypeRefs);
+    item.effects = (item.effects ?? []).map((text) => translateCommand(text, '指令'));
   }
 
   for (const effect of battle.effects) {
@@ -1245,6 +1283,23 @@ function ensureWeaponIconCategory(project: Project): void {
     name: WEAPON_ICON_CATEGORY,
     path: WEAPON_ICON_ROOT,
     system: 'weaponIcons',
+  });
+}
+
+/** 物品图标要用「物品图标」这个分类，缺了补上（已经有了就不动，名字/路径可以自己改） */
+function ensureItemIconCategory(project: Project): void {
+  const existing = project.imageCategories.find(
+    (row) => row.system === 'itemIcons' || row.name.trim() === ITEM_ICON_CATEGORY,
+  );
+  if (existing !== undefined) {
+    existing.system = 'itemIcons';
+    return;
+  }
+  project.imageCategories.push({
+    uid: newUid(),
+    name: ITEM_ICON_CATEGORY,
+    path: ITEM_ICON_ROOT,
+    system: 'itemIcons',
   });
 }
 

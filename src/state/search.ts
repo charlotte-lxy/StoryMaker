@@ -501,7 +501,7 @@ function localeDrafts(project: Project): Draft[] {
     });
   });
 
-  // 物品表的「物品名称 / 物品描述」（key = TXT_ItemName_<物品ID> / TXT_ItemInfo_<物品ID>）
+  // 物品表的「物品名称 / 物品详情」与物品类型的导出名称
   collectItemLocaleEntries(project).forEach((entry, index) => {
     drafts.push({
       submodule: '物品本地化',

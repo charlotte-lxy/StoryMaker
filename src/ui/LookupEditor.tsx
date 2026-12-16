@@ -3,9 +3,13 @@ import { useRef } from 'react';
 import type { AssetCategoryRow, LookupRow, Project } from '../core/types';
 import type { HostApi } from '../core/host';
 import { collectExpressionImages } from '../core/expression-images';
+import { collectItemIcons, itemIconCategoryOf, itemIconId } from '../core/item-icons';
 import { collectWeaponIcons } from '../core/weapon-icons';
+import { collectCommandTargets, type CommandTargets } from '../core/command-build';
+import type { GasOptionRow } from '../core/types';
 import type { CategoryKind, LookupKind } from '../state/operations';
 import { ImageAssetCell, SoundAssetCell } from './AssetManager';
+import { CommandListInput } from './CommandListInput';
 import { OrderCell, useRowDrag } from './battle/row-drag';
 import type { AssetLibrary } from './use-asset-library';
 import { useScrollMemory } from './view-memory';
@@ -29,7 +33,8 @@ const TITLES: Record<LookupKind, LookupMeta> = {
     title: '物品表',
     hint:
       '物品 ID 供指令「背包||物品:…;运算符:+;数量:」与条件「背包||物品:…;运算符:>=」的下拉使用。' +
-      '物品名称 / 物品描述会作为中文收进本地化「物品本地化」页，导出「物品」子表时写 TXT_ItemName_物品ID / TXT_ItemInfo_物品ID。',
+      '物品名称 / 物品详情会作为中文收进本地化「物品本地化」页，导出「物品」子表时写 TXT_ItemName_物品ID / TXT_ItemInfo_物品ID；' +
+      '物品图标按物品 ID 自动生成 PIC_物品ID，素材在立绘模块「物品图标」页管理；使用效果从指令字典里选。',
     placeholder: '例如：金币',
   },
   quests: {
@@ -143,10 +148,13 @@ export function LookupRowsTable({
   focusUid = null,
   assets,
   onRenameAsset,
+  commandTargets,
 }: {
   kind: LookupKind;
   project: Project;
   rows: LookupRow[];
+  /** 指令参数下拉的目标候选（物品的使用效果用） */
+  commandTargets?: CommandTargets;
   /** 有分类时这一列的标题（图片分类 / 音效类型） */
   column?: string;
   categoryKind?: CategoryKind;
@@ -160,7 +168,7 @@ export function LookupRowsTable({
   onRenameAsset?: (uid: string, oldId: string, newId: string, kind: 'image' | 'sound') => void;
 }) {
   const meta = TITLES[kind];
-  /** 物品表多一列物品描述，名称那一列也改叫「物品名称」 */
+  /** 物品表多一列「物品详情」，名称那一列也改叫「物品名称」 */
   const isItem = kind === 'items';
   const hasAssets = assets !== undefined;
   /** ID 输入框聚焦时记下原值，失焦时比一次——只在真正改过名时通知上层 */
@@ -174,15 +182,31 @@ export function LookupRowsTable({
   const idCounts = new Map<string, number>();
   for (const row of rows) idCounts.set(row.id, (idCounts.get(row.id) ?? 0) + 1);
 
+  const itemTypes = new Map(project.itemTypes.map((row) => [row.uid, row]));
+  const targets = commandTargets ?? collectCommandTargets(project, []);
+  const iconCategory = itemIconCategoryOf(project);
+  const expressionsOf = (characterUid: string): string[] =>
+    project.characters.find((row) => row.uid === characterUid)?.expressions ?? [];
+  const actionsOf = (characterUid: string): string[] =>
+    project.characters.find((row) => row.uid === characterUid)?.actions ?? [];
+
   return (
     <table className="lines">
       <thead>
         <tr>
           <th className="cell-order" title="按住把手上下拖动可调整顺序" />
-          <th style={{ width: isItem ? '24%' : column === undefined ? '34%' : '24%' }}>ID</th>
-          {column !== undefined && <th style={{ width: 170 }}>{column}</th>}
-          <th>{isItem ? '物品名称' : '说明'}</th>
-          {isItem && <th>物品描述</th>}
+          <th style={{ width: isItem ? 130 : column === undefined ? '34%' : '24%' }}>ID</th>
+          {!isItem && column !== undefined && <th style={{ width: 170 }}>{column}</th>}
+          <th style={{ width: isItem ? 150 : undefined }}>{isItem ? '物品名称' : '说明'}</th>
+          {isItem && (
+            <>
+              <th style={{ width: 150 }}>物品类型</th>
+              <th style={{ width: 150 }}>物品图标</th>
+              <th style={{ width: 100 }}>物品价格</th>
+              <th style={{ minWidth: 160 }}>物品详情</th>
+              <th style={{ minWidth: 280 }}>使用效果</th>
+            </>
+          )}
           {hasAssets && <th style={{ width: 320 }}>素材管理</th>}
           <th style={{ width: 86 }}>操作</th>
         </tr>
@@ -219,7 +243,7 @@ export function LookupRowsTable({
                 />
                 {(idCounts.get(row.id) ?? 0) > 1 && <div className="field-error">ID 重复</div>}
               </td>
-              {column !== undefined && (
+              {!isItem && column !== undefined && (
                 <td>
                   <select
                     value={categoryUid}
@@ -248,15 +272,76 @@ export function LookupRowsTable({
                 />
               </td>
               {isItem && (
-                <td>
-                  <input
-                    value={row.description ?? ''}
-                    placeholder="物品描述（译文在本地化「物品本地化」页里填）"
-                    onChange={(event) =>
-                      onUpdate(kind, row.uid, { description: event.target.value })
-                    }
-                  />
-                </td>
+                <>
+                  <td>
+                    <select
+                      value={row.itemTypeUid ?? ''}
+                      title="物品类型（读取「物品类型」配置表的显示名称）"
+                      onChange={(event) =>
+                        onUpdate(kind, row.uid, { itemTypeUid: event.target.value })
+                      }
+                    >
+                      <option value="">（未选物品类型）</option>
+                      {project.itemTypes.map((item) => (
+                        <option key={item.uid} value={item.uid}>
+                          {item.name.trim() === '' ? '（未命名物品类型）' : item.name}
+                        </option>
+                      ))}
+                      {(row.itemTypeUid ?? '') !== '' &&
+                        !itemTypes.has(row.itemTypeUid ?? '') && (
+                          <option value={row.itemTypeUid}>（物品类型已删除）</option>
+                        )}
+                    </select>
+                  </td>
+                  <td>
+                    <input
+                      readOnly
+                      value={itemIconId(row.id)}
+                      title={
+                        iconCategory === undefined
+                          ? '物品图标按物品 ID 自动生成：PIC_物品ID'
+                          : `物品图标按物品 ID 自动生成：PIC_物品ID，素材存在 ${iconCategory.path}`
+                      }
+                      placeholder="填物品 ID 后自动生成"
+                    />
+                  </td>
+                  <td>
+                    <input
+                      type="number"
+                      step={1}
+                      value={row.price ?? 0}
+                      title="物品价格（整数）"
+                      onChange={(event) => {
+                        const next = Number(event.target.value);
+                        onUpdate(kind, row.uid, {
+                          price: Number.isFinite(next) ? Math.trunc(next) : row.price ?? 0,
+                        });
+                      }}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      value={row.description ?? ''}
+                      placeholder="物品详情（译文在本地化「物品本地化」页里填）"
+                      onChange={(event) =>
+                        onUpdate(kind, row.uid, { description: event.target.value })
+                      }
+                    />
+                  </td>
+                  <td style={{ minWidth: 280 }}>
+                    <CommandListInput
+                      value={row.effects ?? []}
+                      defs={project.commands}
+                      category="指令"
+                      targets={targets}
+                      expressionsOf={expressionsOf}
+                      actionsOf={actionsOf}
+                      onChange={(next) => onUpdate(kind, row.uid, { effects: next })}
+                      addLabel="＋ 新增使用效果"
+                      emptyHint="尚未设置使用效果"
+                    />
+                  </td>
+                </>
               )}
               {hasAssets && (
                 <td>
@@ -415,12 +500,159 @@ export function WeaponIconTable({
   );
 }
 
+/**
+ * 物品图标列表（立绘页的「物品图标」）。
+ *
+ * 每个物品自动一条：ID = PIC_<物品ID>，分类「物品图标」，路径「分类路径/图片ID」。
+ */
+export function ItemIconTable({
+  project,
+  assets,
+}: {
+  project: Project;
+  assets?: AssetColumnProps;
+}) {
+  const icons = collectItemIcons(project);
+
+  return (
+    <section className="expression-images">
+      <div className="lookup-subhead">
+        <h3>物品图标（自动收集）</h3>
+        <span className="hint">
+          物品模块里每个物品自动一条：ID = PIC_物品ID，分类「物品图标」，
+          路径「分类路径/图片ID」。这张表只读，要改物品请去物品模块。
+        </span>
+      </div>
+
+      {icons.length === 0 ? (
+        <div className="empty-state">
+          还没有物品图标。去物品模块的物品表加物品，这里就会自动出现。
+        </div>
+      ) : (
+        <table className="lines">
+          <thead>
+            <tr>
+              <th style={{ width: '24%' }}>图片 ID</th>
+              <th style={{ width: 170 }}>图片分类</th>
+              <th>说明</th>
+              {assets !== undefined && <th style={{ width: 320 }}>素材管理</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {icons.map((icon) => (
+              <tr className="line-row" key={icon.id}>
+                <td>
+                  <input readOnly value={icon.id} title={icon.path} />
+                </td>
+                <td>
+                  <input readOnly value={icon.categoryName} />
+                </td>
+                <td>
+                  <input readOnly value={icon.note} />
+                </td>
+                {assets !== undefined && (
+                  <td>
+                    <ImageAssetCell id={icon.id} library={assets.library} host={assets.host} />
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+/**
+ * 物品类型配置表：显示名称给物品表的下拉用，导出名称写进「物品」子表与本地化表。
+ */
+export function ItemTypeTable({
+  rows,
+  onAdd,
+  onRemove,
+  onUpdate,
+}: {
+  rows: GasOptionRow[];
+  onAdd: () => void;
+  onRemove: (uid: string) => void;
+  onUpdate: (uid: string, patch: Partial<GasOptionRow>) => void;
+}) {
+  return (
+    <section className="config-panel">
+      <div className="lookup-subhead">
+        <h3>物品类型</h3>
+        <span className="hint">
+          显示名称给物品表的下拉用；导出名称（TXT_ItemType_…）写进物品表的「物品类型」列，
+          同时作为本地化「物品本地化」页的文本 key。
+        </span>
+        <button type="button" className="primary" onClick={onAdd}>
+          ＋ 新增物品类型
+        </button>
+      </div>
+
+      {rows.length === 0 ? (
+        <div className="empty-state">
+          还没有物品类型。先加一条，物品表那边就能选它。
+        </div>
+      ) : (
+        <table className="lines">
+          <thead>
+            <tr>
+              <th>显示名称</th>
+              <th>导出名称</th>
+              <th style={{ width: 86 }}>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr className="line-row" key={row.uid} data-search-uid={row.uid}>
+                <td>
+                  <input
+                    value={row.name}
+                    placeholder="界面下拉里显示的名字，例如：货币"
+                    onChange={(event) => onUpdate(row.uid, { name: event.target.value })}
+                  />
+                </td>
+                <td>
+                  <input
+                    value={row.exportName}
+                    placeholder="TXT_ItemType_…"
+                    title="导出表里写这一串，同时也是本地化 key；留空的话这一条不会导出"
+                    onChange={(event) => onUpdate(row.uid, { exportName: event.target.value })}
+                  />
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    className="mini danger"
+                    title="删掉这一条；物品里选过它的也会一起清空"
+                    onClick={() => onRemove(row.uid)}
+                  >
+                    删除
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
 interface Props {
   project: Project;
   kind: LookupKind;
   onAdd: (kind: LookupKind) => void;
   onRemove: (kind: LookupKind, uid: string) => void;
   onUpdate: (kind: LookupKind, uid: string, patch: Partial<LookupRow>) => void;
+  /** 物品类型配置表的新增 / 删除 / 修改（物品页用） */
+  onAddItemType: () => void;
+  onRemoveItemType: (uid: string) => void;
+  onUpdateItemType: (uid: string, patch: Partial<GasOptionRow>) => void;
+  /** 剧情里的指令目标候选（物品的使用效果用） */
+  commandTargets?: CommandTargets;
   /** 表格行拖拽排序 */
   onReorder: (kind: LookupKind, from: number, to: number) => void;
   /** 分类表（只有音效页有；立绘页拆成子模块了，见 ImagesEditor） */
@@ -445,6 +677,10 @@ export function LookupEditor({
   onAddCategory,
   onRemoveCategory,
   onUpdateCategory,
+  onAddItemType,
+  onRemoveItemType,
+  onUpdateItemType,
+  commandTargets,
   focusUid = null,
   assets,
   onRenameAsset,
@@ -456,6 +692,15 @@ export function LookupEditor({
 
   return (
     <div className="editor" ref={editorRef}>
+      {kind === 'items' && (
+        <ItemTypeTable
+          rows={project.itemTypes}
+          onAdd={onAddItemType}
+          onRemove={onRemoveItemType}
+          onUpdate={onUpdateItemType}
+        />
+      )}
+
       {categoryMeta !== undefined && (
         <AssetCategoryTable
           title={categoryMeta.title}
@@ -492,6 +737,7 @@ export function LookupEditor({
           focusUid={focusUid}
           assets={assets}
           onRenameAsset={onRenameAsset}
+          commandTargets={commandTargets}
         />
       )}
     </div>

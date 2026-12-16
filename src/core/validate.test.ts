@@ -100,6 +100,7 @@ function makeProject(group: Partial<Group>): Project {
     sounds: [],
     commands: defaultDefs(),
     items: [],
+    itemTypes: [],
     quests: [],
     images: [],
     imageCategories: [],

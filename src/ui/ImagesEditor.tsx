@@ -2,24 +2,27 @@ import { useEffect } from 'react';
 
 import type { AssetCategoryRow, LookupRow, Project } from '../core/types';
 import { collectExpressionImages } from '../core/expression-images';
+import { collectItemIcons } from '../core/item-icons';
 import { collectWeaponIcons } from '../core/weapon-icons';
 import type { CategoryKind, LookupKind } from '../state/operations';
 import {
   AssetCategoryTable,
   ExpressionImageTable,
+  ItemIconTable,
   LookupRowsTable,
   WeaponIconTable,
   type AssetColumnProps,
 } from './LookupEditor';
 import { useRememberedChoice, useScrollMemory } from './view-memory';
 
-type ImagesPage = 'categories' | 'images' | 'expressions' | 'weaponIcons';
+type ImagesPage = 'categories' | 'images' | 'expressions' | 'weaponIcons' | 'itemIcons';
 
 const PAGES: { key: ImagesPage; label: string }[] = [
   { key: 'categories', label: '图片分类' },
   { key: 'images', label: '自定义图片' },
   { key: 'expressions', label: '表情立绘' },
   { key: 'weaponIcons', label: '武器图标' },
+  { key: 'itemIcons', label: '物品图标' },
 ];
 
 interface Props {
@@ -47,8 +50,9 @@ interface Props {
  *   自定义图片 —— 策划自己填的立绘 / 背景图
  *   表情立绘  —— 角色模块勾的表情自动收出来的图（PIC_角色ID-表情标识）
  *   武器图标  —— 战斗模块每把武器自动一条（PIC_武器ID）
+ *   物品图标  —— 物品模块每个物品自动一条（PIC_物品ID）
  *
- * 后两页只读：数据从别的模块现算，导出「图片」子表时自动接在自定义图片后面。
+ * 后三页只读：数据从别的模块现算，导出「图片」子表时自动接在自定义图片后面。
  */
 export function ImagesEditor({
   project,
@@ -78,6 +82,7 @@ export function ImagesEditor({
     images: rows.length,
     expressions: collectExpressionImages(project).length,
     weaponIcons: collectWeaponIcons(project).length,
+    itemIcons: collectItemIcons(project).length,
   };
 
   return (
@@ -153,6 +158,12 @@ export function ImagesEditor({
         {page === 'weaponIcons' && (
           <div className="editor" ref={editorRef}>
             <WeaponIconTable project={project} assets={assets} />
+          </div>
+        )}
+
+        {page === 'itemIcons' && (
+          <div className="editor" ref={editorRef}>
+            <ItemIconTable project={project} assets={assets} />
           </div>
         )}
       </div>

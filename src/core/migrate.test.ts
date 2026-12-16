@@ -691,6 +691,58 @@ describe('播放位置（老数据）/ 文本框 / 表情差分 / 图片分类',
     expect(rows[0].system).toBe('expressionImages');
   });
 
+  it('老项目没有物品类型 / 物品图标分类：补默认四种类型与「物品图标」分类', () => {
+    const result = normalizeProject({
+      version: 1,
+      name: '老项目',
+      characters: [],
+      chapters: [{ uid: 'c1', id: 'ch01', title: '序章', groups: [] }],
+      items: [{ uid: 'i1', id: 'Item_Coin', name: '金币', description: '通用货币' }],
+    });
+    const project = result!.project;
+    expect(project.itemTypes.map((row) => row.exportName)).toEqual([
+      'TXT_ItemType_货币',
+      'TXT_ItemType_道具',
+      'TXT_ItemType_好感度',
+      'TXT_ItemType_其他变量',
+    ]);
+    expect(project.items[0]).toMatchObject({
+      description: '通用货币',
+      itemTypeUid: '',
+      price: 0,
+      effects: [],
+    });
+    const category = project.imageCategories.find((row) => row.system === 'itemIcons');
+    expect(category).toMatchObject({
+      name: '物品图标',
+      path: '/Game/GameContent/Asset/Image/ItemIcon',
+    });
+
+    const existing = normalizeProject({
+      version: 1,
+      name: '已有类型项目',
+      characters: [],
+      chapters: [{ uid: 'c1', id: 'ch01', title: '序章', groups: [] }],
+      itemTypes: [{ uid: 'it-money', name: '货币', exportName: 'TXT_ItemType_货币' }],
+      items: [
+        {
+          uid: 'i1',
+          id: 'Item_Coin',
+          name: '金币',
+          itemTypeUid: '货币',
+          price: 9.9,
+          effects: ['背包||物品:Item_Coin;运算符:+;数量:1'],
+        },
+      ],
+    })!.project;
+    expect(existing.itemTypes).toEqual([
+      { uid: 'it-money', name: '货币', exportName: 'TXT_ItemType_货币', nameEn: '', nameJa: '' },
+    ]);
+    expect(existing.items[0].itemTypeUid).toBe('it-money');
+    expect(existing.items[0].price).toBe(9);
+    expect(existing.items[0].effects).toEqual(['背包||物品:Item_Coin;运算符:+;数量:1']);
+  });
+
   it('老项目里「一条武器一组绑定」的写法拆成武器列 + 绑定关系', () => {
     const result = normalizeProject({
       version: 1,

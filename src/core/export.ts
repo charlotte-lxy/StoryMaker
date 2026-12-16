@@ -45,6 +45,7 @@ import {
 } from './command-build';
 import { expressionIdOf } from './expression-images';
 import { IMAGE_SHEET, buildImageRows } from './image-export';
+import { itemIconId } from './item-icons';
 import { SPECIAL_COMMAND_SHEET, buildSpecialCommandRows } from './special-commands';
 import { SOUND_SHEET, buildSoundRows } from './sound-export';
 import {
@@ -78,7 +79,7 @@ export const OPTION_SHEET = '选项';
 export const LOCALE_SHEET = '本地化';
 /** 剧情角色表；战斗那边的「GAS角色」是另一张（见 battle-export.ts） */
 export const STORY_CHARACTER_SHEET = '角色';
-/** 物品表；物品名称 / 物品描述两列写本地化 key，中文在「物品本地化」页 */
+/** 物品表；物品名称 / 物品详情两列写本地化 key，中文在「物品本地化」页 */
 export const ITEM_SHEET = '物品';
 /** 文本框表：一个文本框一行，给 Unreal 那边摆对话框用 */
 export const TEXT_BOX_SHEET = '文本框';
@@ -114,8 +115,16 @@ export const LOCALE_HEADER: readonly string[] = ['', '中文', '英文', '日文
  */
 export const STORY_CHARACTER_HEADER: readonly string[] = ['', '文本框', '显示名称', '表情差分列表'];
 
-/** 物品表：行名是物品 ID，两列文本都写本地化 key */
-export const ITEM_HEADER: readonly string[] = ['', '物品名称', '物品描述'];
+/** 物品表：行名是物品 ID，物品名称 / 物品详情写本地化 key；列顺序照 TB-Gal-物品.csv */
+export const ITEM_HEADER: readonly string[] = [
+  '---',
+  '物品名称',
+  '物品类型',
+  '物品图标',
+  '物品价格',
+  '物品详情',
+  '使用效果',
+];
 
 /** 文本框表：行名是文本框 ID，控件属性照 `TB_文本框示例.csv` 写成一列 */
 export const TEXT_BOX_HEADER: readonly string[] = [
@@ -252,24 +261,44 @@ export function buildRows(project: Project): ExportRowSets {
 }
 
 /**
- * 「物品」子表：行名 = 物品 ID，物品名称 / 物品描述两列写本地化 key。
+ * 「物品」子表：列顺序照 TB-Gal-物品.csv。
  *
- * 中文在本地化「物品本地化」页里看 / 改；物品 ID 空着的行拼不出 key，原样写文字。
+ * 物品名称 / 物品详情写本地化 key（中文在本地化「物品本地化」页里看 / 改）；
+ * 物品类型写类型配置的导出名称；物品图标按物品 ID 现算成 PIC_<物品ID>；
+ * 使用效果是指令文本列表，按 Unreal 字符串数组字面量写出。
  */
 export function buildItemRows(project: Project): string[][] {
   const rows = project.items.filter(
     (row) =>
-      row.id.trim() !== '' || row.name.trim() !== '' || (row.description ?? '').trim() !== '',
+      row.id.trim() !== '' ||
+      row.name.trim() !== '' ||
+      (row.description ?? '').trim() !== '' ||
+      (row.itemTypeUid ?? '') !== '' ||
+      (row.price ?? 0) !== 0 ||
+      (row.effects ?? []).length > 0,
   );
+  const idOf = buildIdMap(project);
+  const expressionIds = buildExpressionIdMap(project);
+  const itemTypes = new Map(project.itemTypes.map((row) => [row.uid, row]));
   return [
     [...ITEM_HEADER],
     ...rows.map((row) => {
       const id = row.id.trim();
       const description = row.description ?? '';
+      const typeName = itemTypes.get(row.itemTypeUid ?? '')?.exportName.trim() ?? '';
+      const effects = (row.effects ?? [])
+        .filter((text) => text.trim() !== '')
+        .map((text) =>
+          translateCommand(text, '指令', project.commands, idOf, expressionIds),
+        );
       return [
         id,
         id === '' ? row.name : itemNameKeyOf(id),
+        typeName,
+        itemIconId(id),
+        String(Math.trunc(Number.isFinite(row.price) ? row.price ?? 0 : 0)),
         id === '' ? description : itemInfoKeyOf(id),
+        formatArrayLiteral(effects),
       ];
     }),
   ];

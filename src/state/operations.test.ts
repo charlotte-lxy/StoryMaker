@@ -8,6 +8,7 @@ import {
   addCommandDef,
   addCommandModule,
   addExpression,
+  addItemType,
   addLookupRow,
   addUiText,
   collectGroupedLineRefs,
@@ -21,6 +22,7 @@ import {
   removeAssetCategory,
   removeCommandModule,
   removeExpression,
+  removeItemType,
   removeLines,
   removeUiText,
   renameCommandBranch,
@@ -33,6 +35,8 @@ import {
   reorderLookupRow,
   updateAssetCategory,
   updateExpression,
+  updateItemType,
+  updateItemTypeNameText,
   updateTextByUid,
   updateUiText,
 } from './operations';
@@ -69,6 +73,7 @@ function makeProject(): Project {
     sounds: [],
     commands: [],
     items: [],
+    itemTypes: [],
     quests: [],
     images: [],
     imageCategories: [],
@@ -929,3 +934,66 @@ describe('拖拽排序', () => {
   });
 });
 
+describe('物品类型配置', () => {
+  it('新项目自带四种类型；新增类型带默认导出名称，重名自动编号', () => {
+    let project = createEmptyProject();
+    expect(project.itemTypes.map((row) => [row.name, row.exportName])).toEqual([
+      ['货币', 'TXT_ItemType_货币'],
+      ['道具', 'TXT_ItemType_道具'],
+      ['好感度', 'TXT_ItemType_好感度'],
+      ['其他变量', 'TXT_ItemType_其他变量'],
+    ]);
+
+    project = addItemType(project);
+    expect(project.itemTypes.at(-1)).toMatchObject({
+      name: '新物品类型',
+      exportName: 'TXT_ItemType_新物品类型',
+    });
+    expect(project.itemTypes.at(-1)?.uid).toBeTruthy();
+    project = addItemType(project);
+    expect(project.itemTypes.at(-1)).toMatchObject({
+      name: '新物品类型2',
+      exportName: 'TXT_ItemType_新物品类型2',
+    });
+  });
+
+  it('新增物品行默认带空类型 / 0 价格 / 空效果', () => {
+    const project = addLookupRow(createEmptyProject(), 'items');
+    expect(project.items[0]).toMatchObject({ itemTypeUid: '', price: 0, effects: [] });
+  });
+
+  it('改显示名称不影响物品里存的 uid；删除类型时把物品里的引用清空', () => {
+    let project = createEmptyProject();
+    const type = project.itemTypes[0];
+    project.items = [{ uid: 'i1', id: 'Item_Coin', name: '金币', itemTypeUid: type.uid }];
+
+    project = updateItemType(project, type.uid, {
+      name: '金钱',
+      exportName: 'TXT_ItemType_金钱',
+    });
+    expect(project.items[0].itemTypeUid).toBe(type.uid);
+    expect(project.itemTypes[0]).toMatchObject({
+      name: '金钱',
+      exportName: 'TXT_ItemType_金钱',
+    });
+
+    project = removeItemType(project, type.uid);
+    expect(project.itemTypes.some((row) => row.uid === type.uid)).toBe(false);
+    expect(project.items[0].itemTypeUid).toBe('');
+  });
+
+  it('本地化改物品类型：中文写回显示名称，英文日文写在同一行', () => {
+    let project = createEmptyProject();
+    const type = project.itemTypes[0];
+    project = updateItemTypeNameText(project, type.uid, 'zh', '金钱');
+    project = updateItemTypeNameText(project, type.uid, 'en', 'Money');
+    project = updateItemTypeNameText(project, type.uid, 'ja', 'お金');
+    expect(project.itemTypes[0]).toMatchObject({
+      name: '金钱',
+      nameEn: 'Money',
+      nameJa: 'お金',
+    });
+    // 导出名称是 key，不跟着显示名称改
+    expect(project.itemTypes[0].exportName).toBe('TXT_ItemType_货币');
+  });
+});

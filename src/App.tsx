@@ -46,6 +46,7 @@ import {
   addCommandParam,
   addGroup,
   addAssetCategory,
+  addItemType,
   addLookupRow,
   addOption,
   addUiText,
@@ -68,6 +69,7 @@ import {
   removeLine,
   removeLines,
   removeLookupRow,
+  removeItemType,
   removeOption,
   removeUiText,
   renameChapter,
@@ -87,6 +89,8 @@ import {
   updateCommandParam,
   updateAssetCategory,
   updateItemText,
+  updateItemType,
+  updateItemTypeNameText,
   updateLookupRow,
   updateNameText,
   updateTextByUid,
@@ -1430,6 +1434,9 @@ export default function App() {
                   onUpdateItemText={(uid, field, lang, value) =>
                     setProject((prev) => updateItemText(prev, uid, field, lang, value))
                   }
+                  onUpdateItemTypeText={(uid, lang, value) =>
+                    setProject((prev) => updateItemTypeNameText(prev, uid, lang, value))
+                  }
                   onAddUiText={(key, text) => setProject((prev) => addUiText(prev, key, text))}
                   onRemoveUiText={(uid) => setProject((prev) => removeUiText(prev, uid))}
                   onUpdateUiText={handleUpdateUiText}
@@ -1454,6 +1461,12 @@ export default function App() {
                   onUpdateCategory={(kind, uid, patch) =>
                     setProject((prev) => updateAssetCategory(prev, kind, uid, patch))
                   }
+                  onAddItemType={() => setProject((prev) => addItemType(prev))}
+                  onRemoveItemType={(uid) => setProject((prev) => removeItemType(prev, uid))}
+                  onUpdateItemType={(uid, patch) =>
+                    setProject((prev) => updateItemType(prev, uid, patch))
+                  }
+                  commandTargets={commandTargets}
                   assets={module === 'sounds' ? { library: assetLibrary, host } : undefined}
                   onRenameAsset={(_uid, oldId, newId, kind) => {
                     // 素材跟条目走：ID 改完把文件也改名，导入时才认得出是同一个素材
@@ -1464,7 +1477,7 @@ export default function App() {
                 />
               )}
 
-              {/* 立绘模块拆成四个子模块：图片分类 / 自定义图片 / 表情立绘 / 武器图标 */}
+              {/* 立绘模块拆成五个子模块：图片分类 / 自定义图片 / 表情立绘 / 武器图标 / 物品图标 */}
               {module === 'images' && (
                 <ImagesEditor
                   project={project}

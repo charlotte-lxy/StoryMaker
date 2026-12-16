@@ -93,7 +93,7 @@ export function itemNameKeyOf(itemId: string): string {
   return `TXT_ItemName_${itemId}`;
 }
 
-/** 物品「物品描述」的本地化 key：TXT_ItemInfo_ + 物品ID */
+/** 物品「物品详情」的本地化 key：TXT_ItemInfo_ + 物品ID */
 export function itemInfoKeyOf(itemId: string): string {
   return `TXT_ItemInfo_${itemId}`;
 }
