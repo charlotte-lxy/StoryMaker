@@ -5789,3 +5789,18 @@ tr.locale-form-note td {
   background: #6f272d;
   border-color: #8f343a;
 }
+
+.goods-max-groups {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.goods-max-groups select {
+  width: 72px;
+}
+
+.goods-max-groups input {
+  width: 64px;
+  min-width: 0;
+}

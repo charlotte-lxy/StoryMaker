@@ -6,6 +6,7 @@ import { collectExpressionImages } from '../core/expression-images';
 import { collectItemIcons, itemIconId } from '../core/item-icons';
 import { collectWeaponIcons } from '../core/weapon-icons';
 import { collectCommandTargets, type CommandTargets } from '../core/command-build';
+import { GOODS_MAX_GROUPS_UNLIMITED, goodsMaxGroups } from '../core/goods';
 import type { GasOptionRow } from '../core/types';
 import type { CategoryKind, LookupKind } from '../state/operations';
 import { ImageAssetCell, SoundAssetCell } from './AssetManager';
@@ -618,6 +619,55 @@ function GoodsNumberInput({
 }
 
 /**
+ * 商品表里的可购组数：下拉选无限 / 有限 + 输入框。
+ *
+ * 无限固定为 -1 并禁用输入框；有限至少为 1，碰到 0 / 负数会把输入值抬到 1。
+ */
+function GoodsMaxGroupsInput({
+  value,
+  onChange,
+}: {
+  value: number;
+  onChange: (next: number) => void;
+}) {
+  const maxGroups = goodsMaxGroups(value);
+  const unlimited = maxGroups === GOODS_MAX_GROUPS_UNLIMITED;
+  return (
+    <span className="goods-max-groups">
+      <select
+        value={unlimited ? 'unlimited' : 'limited'}
+        title="可购组数（无限 / 有限）"
+        aria-label="可购组数限制"
+        onChange={(event) => {
+          if (event.target.value === 'unlimited') {
+            onChange(GOODS_MAX_GROUPS_UNLIMITED);
+          } else {
+            onChange(unlimited ? 1 : maxGroups);
+          }
+        }}
+      >
+        <option value="unlimited">无限</option>
+        <option value="limited">有限</option>
+      </select>
+      <input
+        type="number"
+        step={1}
+        min={unlimited ? undefined : 1}
+        value={maxGroups}
+        disabled={unlimited}
+        title={unlimited ? '可购组数（无限，固定 -1）' : '可购组数（有限，至少 1）'}
+        aria-label="可购组数"
+        onChange={(event) => {
+          if (unlimited) return;
+          const next = Number(event.target.value);
+          onChange(Number.isFinite(next) ? Math.max(1, Math.trunc(next)) : maxGroups);
+        }}
+      />
+    </span>
+  );
+}
+
+/**
  * 商品表：物品模块「商品」子模块的主表。
  *
  * 物品ID / 货币物品ID 都是下拉，展示物品表里的物品名称，存的是物品 uid；
@@ -646,7 +696,7 @@ export function GoodsTable({
           <th style={{ width: 190 }}>物品ID</th>
           <th style={{ width: 110 }}>每组数量</th>
           <th style={{ width: 110 }}>每组价格</th>
-          <th style={{ width: 120 }}>可购组数</th>
+          <th style={{ width: 200 }}>可购组数</th>
           <th style={{ width: 190 }}>货币物品ID</th>
           <th style={{ width: 86 }}>操作</th>
         </tr>
@@ -692,9 +742,8 @@ export function GoodsTable({
               />
             </td>
             <td>
-              <GoodsNumberInput
+              <GoodsMaxGroupsInput
                 value={row.maxGroups}
-                title="可购组数（整数）"
                 onChange={(maxGroups) => onUpdate(row.uid, { maxGroups })}
               />
             </td>
@@ -933,7 +982,8 @@ export function LookupEditor({
                 <h2>商品表</h2>
                 <span className="hint">
                   每行一条商品，导出「商品」子表时：商品ID写第一列行名，物品ID / 货币物品ID
-                  写物品表里的物品 ID，数量 / 价格 / 可购组数写整数；新增商品的货币默认选第一个类型为「货币」的物品。
+                  写物品表里的物品 ID，数量 / 价格写整数；可购组数选无限时固定导出 -1，选有限时至少为 1。
+                  新增商品的货币默认选第一个类型为「货币」的物品。
                 </span>
                 <button type="button" className="primary" onClick={() => onAddGoods?.()}>
                   ＋ 新增商品

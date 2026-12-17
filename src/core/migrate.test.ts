@@ -744,7 +744,7 @@ describe('播放位置（老数据）/ 文本框 / 表情差分 / 图片分类',
     expect(existing.items[0].effects).toEqual(['背包||物品:Item_Coin;运算符:+;数量:1']);
   });
 
-  it('老项目没有商品表：补空数组；已有商品补默认字段、数值取整，物品引用按 ID 归一成 uid', () => {
+  it('老项目没有商品表：补空数组；已有商品补默认字段、数值取整、可购组数归一，物品引用按 ID 归一成 uid', () => {
     const oldProject = normalizeProject({
       version: 1,
       name: '老项目',
@@ -774,6 +774,7 @@ describe('播放位置（老数据）/ 文本框 / 表情差分 / 图片分类',
           currencyItemUid: 'Item_Coin',
         },
         { uid: 'g2', id: 'GOOD_2', itemUid: 'not-exist', currencyItemUid: 'missing-currency' },
+        { uid: 'g3', id: 'GOOD_3', maxGroups: 0 },
         null,
         'bad',
       ],
@@ -794,8 +795,17 @@ describe('播放位置（老数据）/ 文本框 / 表情差分 / 图片分类',
         itemUid: 'not-exist',
         groupQuantity: 0,
         groupPrice: 0,
-        maxGroups: 0,
+        maxGroups: 1,
         currencyItemUid: 'missing-currency',
+      },
+      {
+        uid: 'g3',
+        id: 'GOOD_3',
+        itemUid: '',
+        groupQuantity: 0,
+        groupPrice: 0,
+        maxGroups: 1,
+        currencyItemUid: '',
       },
     ]);
   });

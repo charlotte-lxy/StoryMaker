@@ -44,7 +44,7 @@ import {
   PLAY_DIALOGUE_HEAD,
 } from './command-build';
 import { expressionIdOf } from './expression-images';
-import { GOODS_HEADER, goodsInteger, goodsRowHasContent } from './goods';
+import { GOODS_HEADER, goodsInteger, goodsMaxGroups, goodsRowHasContent } from './goods';
 import { IMAGE_SHEET, buildImageRows } from './image-export';
 import { itemIconId } from './item-icons';
 import { SPECIAL_COMMAND_SHEET, buildSpecialCommandRows } from './special-commands';
@@ -319,7 +319,7 @@ export function buildGoodsRows(project: Project): string[][] {
       items.get(row.itemUid)?.id.trim() ?? '',
       String(goodsInteger(row.groupQuantity)),
       String(goodsInteger(row.groupPrice)),
-      String(goodsInteger(row.maxGroups)),
+      String(goodsMaxGroups(row.maxGroups)),
       items.get(row.currencyItemUid)?.id.trim() ?? '',
     ]),
   ];

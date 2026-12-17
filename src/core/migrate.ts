@@ -37,7 +37,7 @@ import {
 import { WEAPON_ICON_CATEGORY, WEAPON_ICON_ROOT } from './weapon-icons';
 import { ITEM_ICON_CATEGORY, ITEM_ICON_ROOT } from './item-icons';
 import { createDefaultItemTypes } from './item-types';
-import { goodsInteger } from './goods';
+import { goodsInteger, goodsMaxGroups } from './goods';
 import { isModuleId } from './modules';
 import { firstLineRef, groupUidOfFirstLine, makeLineId, newUid, renumberGroup, type IdChange } from './ids';
 import { collectRefMaps, collectRefUids } from './refs';
@@ -202,7 +202,7 @@ export function normalizeProject(input: unknown): NormalizeResult | null {
       itemUid: asString(row.itemUid),
       groupQuantity: goodsInteger(row.groupQuantity),
       groupPrice: goodsInteger(row.groupPrice),
-      maxGroups: goodsInteger(row.maxGroups),
+      maxGroups: goodsMaxGroups(row.maxGroups),
       currencyItemUid: asString(row.currencyItemUid),
     }));
 

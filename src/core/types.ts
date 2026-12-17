@@ -435,7 +435,7 @@ export interface GoodsRow {
   groupQuantity: number;
   /** 每组价格（整数） */
   groupPrice: number;
-  /** 可购组数（整数；按项目约定原样导出，不在这里解释 -1 / 1 的语义） */
+  /** 可购组数：-1 表示无限，有限时至少为 1 */
   maxGroups: number;
   /** 货币物品，存 Project.items 的 uid；新增商品时默认选第一个类型为「货币」的物品 */
   currencyItemUid: string;

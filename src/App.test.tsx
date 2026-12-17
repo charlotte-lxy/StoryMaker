@@ -896,6 +896,9 @@ describe('界面冒烟测试', () => {
       within(row()).getByLabelText('货币物品ID') as HTMLSelectElement;
     const numberInput = (title: string) =>
       within(row()).getByTitle(title) as HTMLInputElement;
+    const maxGroupsMode = () =>
+      within(row()).getByLabelText('可购组数限制') as HTMLSelectElement;
+    const maxGroupsInput = () => within(row()).getByLabelText('可购组数') as HTMLInputElement;
 
     expect([...itemSelect().options].map((option) => option.textContent)).toEqual([
       '（未选物品）',
@@ -912,6 +915,13 @@ describe('界面冒烟测试', () => {
     // 新增行的货币默认选物品表里第一个类型为「货币」的物品
     expect(currencySelect().value).toBe('i-gold');
     expect(itemSelect().value).toBe('');
+    expect([...maxGroupsMode().options].map((option) => option.textContent)).toEqual([
+      '无限',
+      '有限',
+    ]);
+    expect(maxGroupsMode().value).toBe('limited');
+    expect(maxGroupsInput().value).toBe('1');
+    expect(maxGroupsInput().disabled).toBe(false);
     await waitFor(
       () => {
         const saved = JSON.parse(host.disk.get(DEFAULT_PROJECT_PATH) ?? '{}');
@@ -920,7 +930,7 @@ describe('界面冒烟测试', () => {
           itemUid: '',
           groupQuantity: 0,
           groupPrice: 0,
-          maxGroups: 0,
+          maxGroups: 1,
           currencyItemUid: 'i-gold',
         });
       },
@@ -931,9 +941,39 @@ describe('界面冒烟测试', () => {
     fireEvent.change(currencySelect(), { target: { value: 'i-gem' } });
     fireEvent.change(numberInput('每组数量（整数）'), { target: { value: '5.9' } });
     fireEvent.change(numberInput('每组价格（整数）'), { target: { value: '10.9' } });
-    fireEvent.change(numberInput('可购组数（整数）'), { target: { value: '-1' } });
     expect(numberInput('每组数量（整数）').value).toBe('5');
     expect(numberInput('每组价格（整数）').value).toBe('10');
+
+    // 有限：至少为 1，小数取整，0 / 负数会被抬到 1
+    fireEvent.change(maxGroupsInput(), { target: { value: '0' } });
+    expect(maxGroupsInput().value).toBe('1');
+    fireEvent.change(maxGroupsInput(), { target: { value: '-3' } });
+    expect(maxGroupsInput().value).toBe('1');
+    fireEvent.change(maxGroupsInput(), { target: { value: '2.9' } });
+    expect(maxGroupsInput().value).toBe('2');
+
+    // 无限：输入框固定 -1 且不可修改
+    fireEvent.change(maxGroupsMode(), { target: { value: 'unlimited' } });
+    expect(maxGroupsMode().value).toBe('unlimited');
+    expect(maxGroupsInput().value).toBe('-1');
+    expect(maxGroupsInput().disabled).toBe(true);
+    fireEvent.change(maxGroupsInput(), { target: { value: '5' } });
+    expect(maxGroupsInput().value).toBe('-1');
+    await waitFor(
+      () => {
+        const saved = JSON.parse(host.disk.get(DEFAULT_PROJECT_PATH) ?? '{}');
+        expect(saved.goods[0].maxGroups).toBe(-1);
+      },
+      { timeout: 3000 },
+    );
+
+    // 从无限切回有限：默认给最小有效值 1，输入框恢复可编辑
+    fireEvent.change(maxGroupsMode(), { target: { value: 'limited' } });
+    expect(maxGroupsMode().value).toBe('limited');
+    expect(maxGroupsInput().value).toBe('1');
+    expect(maxGroupsInput().disabled).toBe(false);
+    fireEvent.change(maxGroupsInput(), { target: { value: '4.9' } });
+    expect(maxGroupsInput().value).toBe('4');
     await waitFor(
       () => {
         const saved = JSON.parse(host.disk.get(DEFAULT_PROJECT_PATH) ?? '{}');
@@ -942,7 +982,7 @@ describe('界面冒烟测试', () => {
           itemUid: 'i-prop',
           groupQuantity: 5,
           groupPrice: 10,
-          maxGroups: -1,
+          maxGroups: 4,
           currencyItemUid: 'i-gem',
         });
       },

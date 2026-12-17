@@ -1006,7 +1006,7 @@ describe('物品类型配置', () => {
 });
 
 describe('商品表', () => {
-  it('新项目没有商品；新增自动编号 GOOD_n，各数值默认 0，货币默认选首个「货币」类型的物品', () => {
+  it('新项目没有商品；新增自动编号 GOOD_n，数量 / 价格默认 0、可购组数默认有限 1，货币默认选首个「货币」类型的物品', () => {
     let project = createEmptyProject();
     expect(project.goods).toEqual([]);
     const currencyType = project.itemTypes.find((type) => type.exportName === 'TXT_ItemType_货币')!;
@@ -1023,7 +1023,7 @@ describe('商品表', () => {
       itemUid: '',
       groupQuantity: 0,
       groupPrice: 0,
-      maxGroups: 0,
+      maxGroups: 1,
       currencyItemUid: 'i-gold',
     });
     expect(project.goods[0].uid).toBeTruthy();

@@ -5,8 +5,10 @@ import { GOODS_SHEET, ITEM_HEADER, buildAllSheets, buildGoodsRows } from './expo
 import {
   GOODS_HEADER,
   GOODS_ID_PREFIX,
+  GOODS_MAX_GROUPS_UNLIMITED,
   defaultCurrencyItemUid,
   goodsInteger,
+  goodsMaxGroups,
   goodsRowHasContent,
 } from './goods';
 import type { GoodsRow } from './types';
@@ -18,7 +20,7 @@ function goodsRow(patch: Partial<GoodsRow> = {}): GoodsRow {
     itemUid: '',
     groupQuantity: 0,
     groupPrice: 0,
-    maxGroups: 0,
+    maxGroups: 1,
     currencyItemUid: '',
     ...patch,
   };
@@ -56,11 +58,27 @@ describe('商品表', () => {
     expect(goodsInteger(undefined)).toBe(0);
   });
 
-  it('商品行有任意非空 / 非 0 内容才算有内容', () => {
+  it('可购组数：-1 表示无限，有限时至少为 1', () => {
+    expect(GOODS_MAX_GROUPS_UNLIMITED).toBe(-1);
+    expect(goodsMaxGroups(-1)).toBe(-1);
+    expect(goodsMaxGroups(-1.9)).toBe(-1);
+    expect(goodsMaxGroups(0)).toBe(1);
+    expect(goodsMaxGroups(-5)).toBe(1);
+    expect(goodsMaxGroups(0.9)).toBe(1);
+    expect(goodsMaxGroups(1)).toBe(1);
+    expect(goodsMaxGroups(4.9)).toBe(4);
+    expect(goodsMaxGroups(Number.NaN)).toBe(1);
+    expect(goodsMaxGroups(undefined)).toBe(1);
+  });
+
+  it('商品行有任意非空 / 非默认值内容才算有内容', () => {
     expect(goodsRowHasContent(goodsRow({ id: '', uid: 'g-empty' }))).toBe(false);
     expect(goodsRowHasContent(goodsRow({ id: '   ' }))).toBe(false);
     expect(goodsRowHasContent(goodsRow({ currencyItemUid: 'i-coin' }))).toBe(true);
     expect(goodsRowHasContent(goodsRow({ id: '', maxGroups: -1 }))).toBe(true);
+    expect(goodsRowHasContent(goodsRow({ id: '', maxGroups: 2 }))).toBe(true);
+    expect(goodsRowHasContent(goodsRow({ id: '', maxGroups: 1 }))).toBe(false);
+    expect(goodsRowHasContent(goodsRow({ id: '', maxGroups: 0 }))).toBe(false);
     expect(goodsRowHasContent(goodsRow({ id: '', groupPrice: 0.9 }))).toBe(false);
   });
 
@@ -97,7 +115,7 @@ describe('商品表', () => {
       [...GOODS_HEADER],
       ['GOOD_Test_01', 'Item_Sword', '5', '10', '-1', 'Item_Coin'],
       ['GOOD_2', '', '2', '3', '4', ''],
-      ['GOOD_3', '', '0', '0', '0', ''],
+      ['GOOD_3', '', '0', '0', '1', ''],
     ]);
 
     const sheets = buildAllSheets(project);

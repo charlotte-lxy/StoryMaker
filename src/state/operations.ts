@@ -792,7 +792,7 @@ export function reorderLookupRow(
 /* ---------- 商品表 ---------- */
 
 /**
- * 新增一条商品：默认 ID 是 GOOD_1、GOOD_2…，数量 / 价格 / 可购组数都为 0，
+ * 新增一条商品：默认 ID 是 GOOD_1、GOOD_2…，数量 / 价格为 0，可购组数默认「有限」1，
  * 货币默认选物品表里第一个类型为「货币」的物品。
  */
 export function addGoodsRow(project: Project): Project {
@@ -806,7 +806,7 @@ export function addGoodsRow(project: Project): Project {
       itemUid: '',
       groupQuantity: 0,
       groupPrice: 0,
-      maxGroups: 0,
+      maxGroups: 1,
       currencyItemUid: defaultCurrencyItemUid(draft),
     };
     draft.goods.push(row);
