@@ -44,6 +44,7 @@ import {
   addCommandDef,
   addCommandModule,
   addCommandParam,
+  addGoodsRow,
   addGroup,
   addAssetCategory,
   addItemType,
@@ -61,6 +62,7 @@ import {
   removeCharacter,
   removeCharacterAlias,
   removeExpression,
+  removeGoodsRow,
   removeCommandDef,
   removeCommandModule,
   removeCommandParam,
@@ -80,12 +82,14 @@ import {
   renumberOneGroup,
   reorderCharacter,
   reorderCommandParam,
+  reorderGoodsRow,
   reorderLine,
   reorderLookupRow,
   setGroupNote,
   updateCharacterAlias,
   updateCommandDef,
   updateExpression,
+  updateGoodsRow,
   updateCommandParam,
   updateAssetCategory,
   updateItemText,
@@ -1519,6 +1523,14 @@ export default function App() {
                   onRemoveItemType={(uid) => setProject((prev) => removeItemType(prev, uid))}
                   onUpdateItemType={(uid, patch) =>
                     setProject((prev) => updateItemType(prev, uid, patch))
+                  }
+                  onAddGoods={() => setProject((prev) => addGoodsRow(prev))}
+                  onRemoveGoods={(uid) => setProject((prev) => removeGoodsRow(prev, uid))}
+                  onUpdateGoods={(uid, patch) =>
+                    setProject((prev) => updateGoodsRow(prev, uid, patch))
+                  }
+                  onReorderGoods={(from, to) =>
+                    setProject((prev) => reorderGoodsRow(prev, from, to))
                   }
                   commandTargets={commandTargets}
                   assets={

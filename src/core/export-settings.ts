@@ -27,6 +27,7 @@ export const EXPORT_SUBTABLES = [
   '图片',
   '音频',
   '物品',
+  '商品',
   '文本框',
   '字体',
   'GASGameplayTags',

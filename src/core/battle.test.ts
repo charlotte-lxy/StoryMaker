@@ -138,6 +138,7 @@ function makeProject(): Project {
     characters: [],
     items: [],
     itemTypes: [],
+    goods: [],
     quests: [],
     images: [],
     imageCategories: [],

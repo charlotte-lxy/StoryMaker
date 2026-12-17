@@ -400,8 +400,6 @@ export interface LookupRow {
   descriptionJa?: string;
   /** 物品类型，存 Project.itemTypes 里某一行的 uid */
   itemTypeUid?: string;
-  /** 物品价格（只有物品表用；不填就是 0） */
-  price?: number;
   /** 使用效果（只有物品表用）：指令文本列表，格式与剧情里的指令一样 */
   effects?: string[];
   /**
@@ -419,6 +417,28 @@ export interface LookupRow {
    */
   volume?: number;
   pitch?: number;
+}
+
+/**
+ * 商品表的一行（物品模块的「商品」子模块）。
+ *
+ * 字段顺序与导出「商品」子表一致：商品 ID、物品、每组数量、每组价格、可购组数、货币物品。
+ * 物品 / 货币都存 Project.items 里某一行的 uid，改物品 ID 不会把商品引用写坏。
+ */
+export interface GoodsRow {
+  uid: string;
+  /** 商品 ID，也是导出「商品」子表第一列的行名，如 GOOD_01 */
+  id: string;
+  /** 物品，存 Project.items 的 uid；导出时写回物品表里的物品 ID */
+  itemUid: string;
+  /** 每组数量（整数） */
+  groupQuantity: number;
+  /** 每组价格（整数） */
+  groupPrice: number;
+  /** 可购组数（整数；按项目约定原样导出，不在这里解释 -1 / 1 的语义） */
+  maxGroups: number;
+  /** 货币物品，存 Project.items 的 uid；新增商品时默认选第一个类型为「货币」的物品 */
+  currencyItemUid: string;
 }
 
 /**
@@ -759,6 +779,8 @@ export interface Project {
   items: LookupRow[];
   /** 物品类型配置：显示名称给下拉用，导出名称写进物品表并作为本地化 key */
   itemTypes: GasOptionRow[];
+  /** 商品表：物品模块「商品」子模块的行；引用 Project.items 的 uid */
+  goods: GoodsRow[];
   quests: LookupRow[];
   images: LookupRow[];
   sounds: LookupRow[];

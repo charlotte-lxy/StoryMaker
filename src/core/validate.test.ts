@@ -101,6 +101,7 @@ function makeProject(group: Partial<Group>): Project {
     commands: defaultDefs(),
     items: [],
     itemTypes: [],
+    goods: [],
     quests: [],
     images: [],
     imageCategories: [],

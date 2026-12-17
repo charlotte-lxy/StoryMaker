@@ -709,9 +709,9 @@ describe('播放位置（老数据）/ 文本框 / 表情差分 / 图片分类',
     expect(project.items[0]).toMatchObject({
       description: '通用货币',
       itemTypeUid: '',
-      price: 0,
       effects: [],
     });
+    expect(project.goods).toEqual([]);
     const category = project.imageCategories.find((row) => row.system === 'itemIcons');
     expect(category).toMatchObject({
       name: '物品图标',
@@ -739,8 +739,65 @@ describe('播放位置（老数据）/ 文本框 / 表情差分 / 图片分类',
       { uid: 'it-money', name: '货币', exportName: 'TXT_ItemType_货币', nameEn: '', nameJa: '' },
     ]);
     expect(existing.items[0].itemTypeUid).toBe('it-money');
-    expect(existing.items[0].price).toBe(9);
+    expect(existing.items[0]).not.toHaveProperty('price');
+    expect(existing.goods).toEqual([]);
     expect(existing.items[0].effects).toEqual(['背包||物品:Item_Coin;运算符:+;数量:1']);
+  });
+
+  it('老项目没有商品表：补空数组；已有商品补默认字段、数值取整，物品引用按 ID 归一成 uid', () => {
+    const oldProject = normalizeProject({
+      version: 1,
+      name: '老项目',
+      characters: [],
+      chapters: [{ uid: 'c1', id: 'ch01', title: '序章', groups: [] }],
+      items: [{ uid: 'i1', id: 'Item_Coin', name: '金币' }],
+    })!.project;
+    expect(oldProject.goods).toEqual([]);
+
+    const existing = normalizeProject({
+      version: 1,
+      name: '已有商品项目',
+      characters: [],
+      chapters: [{ uid: 'c1', id: 'ch01', title: '序章', groups: [] }],
+      items: [
+        { uid: 'i-sword', id: 'Item_Sword', name: '剑' },
+        { uid: 'i-coin', id: 'Item_Coin', name: '金币' },
+      ],
+      goods: [
+        {
+          uid: 'g1',
+          id: 'GOOD_Test_01',
+          itemUid: 'Item_Sword',
+          groupQuantity: 5.9,
+          groupPrice: 10.9,
+          maxGroups: -1.9,
+          currencyItemUid: 'Item_Coin',
+        },
+        { uid: 'g2', id: 'GOOD_2', itemUid: 'not-exist', currencyItemUid: 'missing-currency' },
+        null,
+        'bad',
+      ],
+    })!.project;
+    expect(existing.goods).toEqual([
+      {
+        uid: 'g1',
+        id: 'GOOD_Test_01',
+        itemUid: 'i-sword',
+        groupQuantity: 5,
+        groupPrice: 10,
+        maxGroups: -1,
+        currencyItemUid: 'i-coin',
+      },
+      {
+        uid: 'g2',
+        id: 'GOOD_2',
+        itemUid: 'not-exist',
+        groupQuantity: 0,
+        groupPrice: 0,
+        maxGroups: 0,
+        currencyItemUid: 'missing-currency',
+      },
+    ]);
   });
 
   it('老项目里「一条武器一组绑定」的写法拆成武器列 + 绑定关系', () => {

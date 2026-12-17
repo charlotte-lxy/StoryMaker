@@ -15,6 +15,7 @@ import { EXPRESSION_IMAGE_CATEGORY, EXPRESSION_IMAGE_ROOT } from '../core/expres
 import { WEAPON_ICON_CATEGORY, WEAPON_ICON_ROOT } from '../core/weapon-icons';
 import { ITEM_ICON_CATEGORY, ITEM_ICON_ROOT } from '../core/item-icons';
 import { createDefaultItemTypes, ITEM_TYPE_EXPORT_PREFIX } from '../core/item-types';
+import { defaultCurrencyItemUid, GOODS_ID_PREFIX } from '../core/goods';
 import { defaultImageCategoryPath } from '../core/image-export';
 import { DEFAULT_FONT_FOLDER } from '../core/font';
 import { defaultSoundCategoryPath } from '../core/sound-export';
@@ -41,6 +42,7 @@ import {
   type ExportSettingRow,
   type ExpressionRow,
   type GasOptionRow,
+  type GoodsRow,
   type Group,
   type LangKey,
   type Line,
@@ -118,6 +120,7 @@ export function createEmptyProject(
     expressions: [],
     items: [],
     itemTypes: createDefaultItemTypes(),
+    goods: [],
     quests: [],
     images: [],
     // 表情图片 / 武器图标各占一个保留分类，先建好（名字与路径都能改）
@@ -741,7 +744,6 @@ export function addLookupRow(project: Project, kind: LookupKind): Project {
     const row: LookupRow = { uid: newUid(), id: `${prefix}${n}`, name: '' };
     if (kind === 'items') {
       row.itemTypeUid = '';
-      row.price = 0;
       row.effects = [];
     }
     // 立绘 / 音效：默认选第一个分类，省得刚加一行就报「没选分类」
@@ -754,6 +756,13 @@ export function addLookupRow(project: Project, kind: LookupKind): Project {
 export function removeLookupRow(project: Project, kind: LookupKind, uid: string): Project {
   return mutate(project, (draft) => {
     draft[kind] = draft[kind].filter((row) => row.uid !== uid);
+    // 物品被删掉后，商品表里指向它的那一格也清空，不留下失效的 uid
+    if (kind === 'items') {
+      for (const goods of draft.goods) {
+        if (goods.itemUid === uid) goods.itemUid = '';
+        if (goods.currencyItemUid === uid) goods.currencyItemUid = '';
+      }
+    }
   });
 }
 
@@ -777,6 +786,57 @@ export function reorderLookupRow(
 ): Project {
   return mutate(project, (draft) => {
     moveItem(draft[kind], from, to);
+  });
+}
+
+/* ---------- 商品表 ---------- */
+
+/**
+ * 新增一条商品：默认 ID 是 GOOD_1、GOOD_2…，数量 / 价格 / 可购组数都为 0，
+ * 货币默认选物品表里第一个类型为「货币」的物品。
+ */
+export function addGoodsRow(project: Project): Project {
+  return mutate(project, (draft) => {
+    const taken = new Set(draft.goods.map((row) => row.id));
+    let n = draft.goods.length + 1;
+    while (taken.has(`${GOODS_ID_PREFIX}${n}`)) n += 1;
+    const row: GoodsRow = {
+      uid: newUid(),
+      id: `${GOODS_ID_PREFIX}${n}`,
+      itemUid: '',
+      groupQuantity: 0,
+      groupPrice: 0,
+      maxGroups: 0,
+      currencyItemUid: defaultCurrencyItemUid(draft),
+    };
+    draft.goods.push(row);
+  });
+}
+
+export function removeGoodsRow(project: Project, uid: string): Project {
+  return mutate(project, (draft) => {
+    draft.goods = draft.goods.filter((row) => row.uid !== uid);
+  });
+}
+
+export function updateGoodsRow(
+  project: Project,
+  uid: string,
+  patch: Partial<GoodsRow>,
+): Project {
+  return mutate(project, (draft) => {
+    const row = draft.goods.find((item) => item.uid === uid);
+    if (row !== undefined) Object.assign(row, patch);
+  });
+}
+
+export function reorderGoodsRow(
+  project: Project,
+  from: number,
+  to: number,
+): Project {
+  return mutate(project, (draft) => {
+    moveItem(draft.goods, from, to);
   });
 }
 

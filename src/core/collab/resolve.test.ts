@@ -16,6 +16,7 @@ function makeProject(name = '测试项目'): Project {
     characters: [{ uid: 'c1', id: 'CHA_甲', name: '甲', textBoxUid: '', nameEn: '', nameJa: '', aliases: [], expressions: [], actions: [] }],
     items: [],
     itemTypes: [],
+    goods: [],
     quests: [],
     images: [],
     imageCategories: [],

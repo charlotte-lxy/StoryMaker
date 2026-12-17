@@ -37,6 +37,7 @@ import {
 import { WEAPON_ICON_CATEGORY, WEAPON_ICON_ROOT } from './weapon-icons';
 import { ITEM_ICON_CATEGORY, ITEM_ICON_ROOT } from './item-icons';
 import { createDefaultItemTypes } from './item-types';
+import { goodsInteger } from './goods';
 import { isModuleId } from './modules';
 import { firstLineRef, groupUidOfFirstLine, makeLineId, newUid, renumberGroup, type IdChange } from './ids';
 import { collectRefMaps, collectRefUids } from './refs';
@@ -148,7 +149,7 @@ export function normalizeProject(input: unknown): NormalizeResult | null {
   const project = input as unknown as Project;
 
   if (!Array.isArray(project.characters)) project.characters = [];
-  for (const key of ['items', 'quests', 'images', 'sounds', 'commands'] as const) {
+  for (const key of ['items', 'quests', 'images', 'sounds', 'commands', 'goods'] as const) {
     if (!Array.isArray(project[key])) project[key] = [];
   }
   if (!Array.isArray(project.variables)) project.variables = [];
@@ -160,7 +161,8 @@ export function normalizeProject(input: unknown): NormalizeResult | null {
   project.disabledModules = (Array.isArray(rawDisabled) ? rawDisabled : []).filter(isModuleId);
 
   // 物品表后来多了「物品名称 / 物品详情」的三语字段（中文就是 name / description），
-  // 又加了物品类型 / 价格 / 使用效果；老项目里没有，补成空值，免得界面读到 undefined。
+  // 又加了物品类型 / 使用效果；老项目里没有，补成空值，免得界面读到 undefined。
+  // 物品价格已经删掉（挪到商品表的「每组价格」），老项目里残留的 price 读进来直接丢弃。
   project.items = (Array.isArray(project.items) ? project.items : [])
     .filter(isRecord)
     .map((row) => ({
@@ -173,10 +175,6 @@ export function normalizeProject(input: unknown): NormalizeResult | null {
       descriptionEn: asString(row.descriptionEn),
       descriptionJa: asString(row.descriptionJa),
       itemTypeUid: asString(row.itemTypeUid),
-      price:
-        typeof row.price === 'number' && Number.isFinite(row.price)
-          ? Math.trunc(row.price)
-          : 0,
       effects: Array.isArray(row.effects)
         ? row.effects.filter((item): item is string => typeof item === 'string')
         : [],
@@ -193,6 +191,20 @@ export function normalizeProject(input: unknown): NormalizeResult | null {
         nameJa: asString(row.nameJa),
       }))
     : createDefaultItemTypes();
+
+  // 商品表是后加的：老项目没有就给空表；已有的行补齐字段、数字统一取整
+  const rawGoods: unknown = project.goods;
+  project.goods = (Array.isArray(rawGoods) ? rawGoods : [])
+    .filter(isRecord)
+    .map((row) => ({
+      uid: asUid(row.uid),
+      id: asString(row.id),
+      itemUid: asString(row.itemUid),
+      groupQuantity: goodsInteger(row.groupQuantity),
+      groupPrice: goodsInteger(row.groupPrice),
+      maxGroups: goodsInteger(row.maxGroups),
+      currencyItemUid: asString(row.currencyItemUid),
+    }));
 
   // 图片分类 / 音效类型是后加的表：老项目没有就补空表；已有的行补齐字段
   for (const key of ['imageCategories', 'soundCategories'] as const) {
@@ -731,6 +743,12 @@ function migrateRefs(project: Project): void {
   for (const item of project.items) {
     item.itemTypeUid = toRowUid(item.itemTypeUid ?? '', itemTypeUids, itemTypeRefs);
     item.effects = (item.effects ?? []).map((text) => translateCommand(text, '指令'));
+  }
+
+  // 商品表的物品 / 货币引用：手写的物品 ID 归一成物品 uid（正常存盘本来就是 uid）
+  for (const row of project.goods) {
+    row.itemUid = toUid(row.itemUid);
+    row.currencyItemUid = toUid(row.currencyItemUid);
   }
 
   for (const effect of battle.effects) {

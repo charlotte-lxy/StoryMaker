@@ -44,6 +44,7 @@ import {
   PLAY_DIALOGUE_HEAD,
 } from './command-build';
 import { expressionIdOf } from './expression-images';
+import { GOODS_HEADER, goodsInteger, goodsRowHasContent } from './goods';
 import { IMAGE_SHEET, buildImageRows } from './image-export';
 import { itemIconId } from './item-icons';
 import { SPECIAL_COMMAND_SHEET, buildSpecialCommandRows } from './special-commands';
@@ -81,6 +82,8 @@ export const LOCALE_SHEET = '本地化';
 export const STORY_CHARACTER_SHEET = '角色';
 /** 物品表；物品名称 / 物品详情两列写本地化 key，中文在「物品本地化」页 */
 export const ITEM_SHEET = '物品';
+/** 商品表：物品模块「商品」子模块，列顺序照 TB-商品.csv */
+export const GOODS_SHEET = '商品';
 /** 文本框表：一个文本框一行，给 Unreal 那边摆对话框用 */
 export const TEXT_BOX_SHEET = '文本框';
 
@@ -121,7 +124,6 @@ export const ITEM_HEADER: readonly string[] = [
   '物品名称',
   '物品类型',
   '物品图标',
-  '物品价格',
   '物品详情',
   '使用效果',
 ];
@@ -274,7 +276,6 @@ export function buildItemRows(project: Project): string[][] {
       row.name.trim() !== '' ||
       (row.description ?? '').trim() !== '' ||
       (row.itemTypeUid ?? '') !== '' ||
-      (row.price ?? 0) !== 0 ||
       (row.effects ?? []).length > 0,
   );
   const idOf = buildIdMap(project);
@@ -296,11 +297,31 @@ export function buildItemRows(project: Project): string[][] {
         id === '' ? row.name : itemNameKeyOf(id),
         typeName,
         itemIconId(id),
-        String(Math.trunc(Number.isFinite(row.price) ? row.price ?? 0 : 0)),
         id === '' ? description : itemInfoKeyOf(id),
         formatArrayLiteral(effects),
       ];
     }),
+  ];
+}
+
+/**
+ * 「商品」子表：列顺序照 TB-商品.csv。
+ *
+ * 商品 ID 写第一列行名；「物品ID」「货币物品ID」导出时查回物品表里的物品 ID（引用存的是 uid）；
+ * 每组数量 / 每组价格 / 可购组数写整数。
+ */
+export function buildGoodsRows(project: Project): string[][] {
+  const items = new Map(project.items.map((row) => [row.uid, row]));
+  return [
+    [...GOODS_HEADER],
+    ...project.goods.filter(goodsRowHasContent).map((row) => [
+      row.id.trim(),
+      items.get(row.itemUid)?.id.trim() ?? '',
+      String(goodsInteger(row.groupQuantity)),
+      String(goodsInteger(row.groupPrice)),
+      String(goodsInteger(row.maxGroups)),
+      items.get(row.currencyItemUid)?.id.trim() ?? '',
+    ]),
   ];
 }
 
@@ -681,6 +702,7 @@ export function buildAllSheets(project: Project): ExportedSheet[] {
     { name: IMAGE_SHEET, rows: buildImageRows(project) },
     { name: SOUND_SHEET, rows: buildSoundRows(project) },
     { name: ITEM_SHEET, rows: buildItemRows(project) },
+    { name: GOODS_SHEET, rows: buildGoodsRows(project) },
     { name: TEXT_BOX_SHEET, rows: buildTextBoxRows(project) },
     { name: FONT_SHEET, rows: buildFontRows(project) },
     // 战斗模块（GAS）七张表

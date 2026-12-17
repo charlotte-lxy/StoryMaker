@@ -84,7 +84,7 @@ export interface SyncSession {
 function hasContent(doc: unknown): boolean {
   if (typeof doc !== 'object' || doc === null) return false;
   const record = doc as Record<string, unknown>;
-  const arrays = ['characters', 'chapters', 'items', 'quests', 'images', 'sounds', 'commands', 'uiTexts'];
+  const arrays = ['characters', 'chapters', 'items', 'goods', 'quests', 'images', 'sounds', 'commands', 'uiTexts'];
   const filledArray = arrays.some((key) => Array.isArray(record[key]) && (record[key] as unknown[]).length > 0);
   if (filledArray) return true;
   return typeof record.name === 'string' && record.name.trim() !== '' && record.name !== '未命名项目';

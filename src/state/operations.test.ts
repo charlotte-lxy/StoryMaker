@@ -8,6 +8,7 @@ import {
   addCommandDef,
   addCommandModule,
   addExpression,
+  addGoodsRow,
   addItemType,
   addLookupRow,
   addUiText,
@@ -22,7 +23,9 @@ import {
   removeAssetCategory,
   removeCommandModule,
   removeExpression,
+  removeGoodsRow,
   removeItemType,
+  removeLookupRow,
   removeLines,
   removeUiText,
   renameCommandBranch,
@@ -31,10 +34,12 @@ import {
   renumberOneGroup,
   reorderCharacter,
   reorderCommandParam,
+  reorderGoodsRow,
   reorderLine,
   reorderLookupRow,
   updateAssetCategory,
   updateExpression,
+  updateGoodsRow,
   updateItemType,
   updateItemTypeNameText,
   updateTextByUid,
@@ -74,6 +79,7 @@ function makeProject(): Project {
     commands: [],
     items: [],
     itemTypes: [],
+    goods: [],
     quests: [],
     images: [],
     imageCategories: [],
@@ -957,9 +963,10 @@ describe('物品类型配置', () => {
     });
   });
 
-  it('新增物品行默认带空类型 / 0 价格 / 空效果', () => {
+  it('新增物品行默认带空类型 / 空效果，不再有价格字段', () => {
     const project = addLookupRow(createEmptyProject(), 'items');
-    expect(project.items[0]).toMatchObject({ itemTypeUid: '', price: 0, effects: [] });
+    expect(project.items[0]).toMatchObject({ itemTypeUid: '', effects: [] });
+    expect(project.items[0]).not.toHaveProperty('price');
   });
 
   it('改显示名称不影响物品里存的 uid；删除类型时把物品里的引用清空', () => {
@@ -995,5 +1002,107 @@ describe('物品类型配置', () => {
     });
     // 导出名称是 key，不跟着显示名称改
     expect(project.itemTypes[0].exportName).toBe('TXT_ItemType_货币');
+  });
+});
+
+describe('商品表', () => {
+  it('新项目没有商品；新增自动编号 GOOD_n，各数值默认 0，货币默认选首个「货币」类型的物品', () => {
+    let project = createEmptyProject();
+    expect(project.goods).toEqual([]);
+    const currencyType = project.itemTypes.find((type) => type.exportName === 'TXT_ItemType_货币')!;
+    const propType = project.itemTypes.find((type) => type.exportName === 'TXT_ItemType_道具')!;
+    project.items = [
+      { uid: 'i-prop', id: 'Item_Prop', name: '测试道具', itemTypeUid: propType.uid },
+      { uid: 'i-gold', id: 'Item_Gold', name: '金币', itemTypeUid: currencyType.uid },
+      { uid: 'i-gem', id: 'Item_Gem', name: '钻石', itemTypeUid: currencyType.uid },
+    ];
+
+    project = addGoodsRow(project);
+    expect(project.goods[0]).toMatchObject({
+      id: 'GOOD_1',
+      itemUid: '',
+      groupQuantity: 0,
+      groupPrice: 0,
+      maxGroups: 0,
+      currencyItemUid: 'i-gold',
+    });
+    expect(project.goods[0].uid).toBeTruthy();
+
+    project = addGoodsRow(project);
+    expect(project.goods.map((row) => row.id)).toEqual(['GOOD_1', 'GOOD_2']);
+  });
+
+  it('商品表里没有任何类型为「货币」的物品时，默认货币留空', () => {
+    let project = createEmptyProject();
+    const propType = project.itemTypes.find((type) => type.name === '道具')!;
+    project.items = [{ uid: 'i-prop', id: 'Item_Prop', name: '测试道具', itemTypeUid: propType.uid }];
+    project = addGoodsRow(project);
+    expect(project.goods[0].currencyItemUid).toBe('');
+  });
+
+  it('新增 / 修改 / 排序 / 删除商品，原地修改不影响旧对象', () => {
+    const project = addGoodsRow(addGoodsRow(createEmptyProject()));
+    const [first, second] = project.goods;
+    const updated = updateGoodsRow(project, first.uid, {
+      id: 'GOOD_Custom',
+      itemUid: 'i-prop',
+      groupQuantity: 5,
+      groupPrice: 10,
+      maxGroups: -1,
+      currencyItemUid: 'i-gold',
+    });
+    expect(updated.goods[0]).toMatchObject({
+      id: 'GOOD_Custom',
+      itemUid: 'i-prop',
+      groupQuantity: 5,
+      groupPrice: 10,
+      maxGroups: -1,
+      currencyItemUid: 'i-gold',
+    });
+    expect(project.goods[0].id).toBe('GOOD_1');
+
+    expect(reorderGoodsRow(project, 0, 1).goods.map((row) => row.id)).toEqual([
+      'GOOD_2',
+      'GOOD_1',
+    ]);
+    expect(reorderGoodsRow(project, 0, 9).goods.map((row) => row.id)).toEqual([
+      'GOOD_1',
+      'GOOD_2',
+    ]);
+    expect(removeGoodsRow(project, first.uid).goods.map((row) => row.uid)).toEqual([second.uid]);
+  });
+
+  it('删除物品时清空商品里对它的物品ID / 货币物品ID 引用，商品行保留', () => {
+    let project = createEmptyProject();
+    project.items = [
+      { uid: 'i-coin', id: 'Item_Coin', name: '金币' },
+      { uid: 'i-sword', id: 'Item_Sword', name: '剑' },
+    ];
+    project.goods = [
+      {
+        uid: 'g1',
+        id: 'GOOD_1',
+        itemUid: 'i-sword',
+        groupQuantity: 1,
+        groupPrice: 10,
+        maxGroups: 1,
+        currencyItemUid: 'i-coin',
+      },
+      {
+        uid: 'g2',
+        id: 'GOOD_2',
+        itemUid: 'i-coin',
+        groupQuantity: 2,
+        groupPrice: 20,
+        maxGroups: 2,
+        currencyItemUid: 'i-coin',
+      },
+    ];
+
+    project = removeLookupRow(project, 'items', 'i-coin');
+    expect(project.goods.map((row) => row.uid)).toEqual(['g1', 'g2']);
+    expect(project.goods[0]).toMatchObject({ itemUid: 'i-sword', currencyItemUid: '' });
+    expect(project.goods[1]).toMatchObject({ itemUid: '', currencyItemUid: '' });
+    expect(project.goods.map((row) => row.groupPrice)).toEqual([10, 20]);
   });
 });

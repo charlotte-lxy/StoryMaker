@@ -56,6 +56,7 @@ function makeProject(chapters: Chapter[]): Project {
     characters: [],
     items: [],
     itemTypes: [],
+    goods: [],
     quests: [],
     images: [],
     imageCategories: [],

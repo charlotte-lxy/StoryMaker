@@ -34,6 +34,7 @@ function makeProject(): Project {
     characters: [{ uid: 'c1', id: 'CHA_甲', name: '甲', textBoxUid: '', nameEn: '', nameJa: '', aliases: [], expressions: [], actions: [] }],
     items: [{ uid: 'i1', id: 'Item_Coin', name: '金币' }],
     itemTypes: [],
+    goods: [],
     quests: [],
     images: [],
     imageCategories: [],

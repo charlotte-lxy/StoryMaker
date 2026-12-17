@@ -90,6 +90,7 @@ export const COLLECTIONS: readonly string[] = [
   'imageCategories',
   'sounds',
   'commands',
+  'goods',
   'chapters',
   'chapters/*/groups',
   'chapters/*/groups/*/lines',

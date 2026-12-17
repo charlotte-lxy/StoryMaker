@@ -1,6 +1,6 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 
-import type { AssetCategoryRow, LookupRow, Project } from '../core/types';
+import type { AssetCategoryRow, GoodsRow, LookupRow, Project } from '../core/types';
 import type { HostApi } from '../core/host';
 import { collectExpressionImages } from '../core/expression-images';
 import { collectItemIcons, itemIconId } from '../core/item-icons';
@@ -12,7 +12,7 @@ import { ImageAssetCell, SoundAssetCell } from './AssetManager';
 import { CommandListInput } from './CommandListInput';
 import { OrderCell, useRowDrag } from './battle/row-drag';
 import type { AssetLibrary } from './use-asset-library';
-import { useScrollMemory } from './view-memory';
+import { useRememberedChoice, useScrollMemory } from './view-memory';
 
 /** 表格要显示「素材管理」列时传进来的东西 */
 export interface AssetColumnProps {
@@ -205,7 +205,6 @@ export function LookupRowsTable({
             <>
               <th style={{ width: 150 }}>物品类型</th>
               <th style={{ width: 150 }}>物品图标</th>
-              <th style={{ width: 100 }}>物品价格</th>
               <th style={{ minWidth: 160 }}>物品详情</th>
               <th style={{ minWidth: 280 }}>使用效果</th>
             </>
@@ -311,20 +310,6 @@ export function LookupRowsTable({
                         hideName
                       />
                     )}
-                  </td>
-                  <td>
-                    <input
-                      type="number"
-                      step={1}
-                      value={row.price ?? 0}
-                      title="物品价格（整数）"
-                      onChange={(event) => {
-                        const next = Number(event.target.value);
-                        onUpdate(kind, row.uid, {
-                          price: Number.isFinite(next) ? Math.trunc(next) : row.price ?? 0,
-                        });
-                      }}
-                    />
                   </td>
                   <td>
                     <input
@@ -572,6 +557,169 @@ export function ItemIconTable({
   );
 }
 
+/** 商品表里的物品下拉：显示物品名称，选中的值存物品 uid */
+function GoodsItemSelect({
+  items,
+  value,
+  label,
+  title,
+  placeholder,
+  onChange,
+}: {
+  items: LookupRow[];
+  value: string;
+  label: string;
+  title: string;
+  placeholder: string;
+  onChange: (next: string) => void;
+}) {
+  const missing = value !== '' && !items.some((item) => item.uid === value);
+  return (
+    <select
+      value={value}
+      title={title}
+      aria-label={label}
+      onChange={(event) => onChange(event.target.value)}
+    >
+      <option value="">{placeholder}</option>
+      {items.map((item) => (
+        <option key={item.uid} value={item.uid}>
+          {item.name.trim() === '' ? '（未命名物品）' : item.name}
+        </option>
+      ))}
+      {missing && <option value={value}>（物品已删除）</option>}
+    </select>
+  );
+}
+
+/** 商品表里的整数输入：小数取整，输入非法时保持旧值 */
+function GoodsNumberInput({
+  value,
+  title,
+  onChange,
+}: {
+  value: number;
+  title: string;
+  onChange: (next: number) => void;
+}) {
+  return (
+    <input
+      type="number"
+      step={1}
+      value={value}
+      title={title}
+      aria-label={title}
+      onChange={(event) => {
+        const next = Number(event.target.value);
+        onChange(Number.isFinite(next) ? Math.trunc(next) : value);
+      }}
+    />
+  );
+}
+
+/**
+ * 商品表：物品模块「商品」子模块的主表。
+ *
+ * 物品ID / 货币物品ID 都是下拉，展示物品表里的物品名称，存的是物品 uid；
+ * 导出「商品」子表时再查回物品 ID。
+ */
+export function GoodsTable({
+  project,
+  onRemove,
+  onUpdate,
+  onReorder,
+  focusUid = null,
+}: {
+  project: Project;
+  onRemove: (uid: string) => void;
+  onUpdate: (uid: string, patch: Partial<GoodsRow>) => void;
+  onReorder: (from: number, to: number) => void;
+  focusUid?: string | null;
+}) {
+  const drag = useRowDrag(onReorder);
+  return (
+    <table className="lines goods-table">
+      <thead>
+        <tr>
+          <th className="cell-order" title="按住把手上下拖动可调整顺序" />
+          <th style={{ width: 160 }}>商品ID</th>
+          <th style={{ width: 190 }}>物品ID</th>
+          <th style={{ width: 110 }}>每组数量</th>
+          <th style={{ width: 110 }}>每组价格</th>
+          <th style={{ width: 120 }}>可购组数</th>
+          <th style={{ width: 190 }}>货币物品ID</th>
+          <th style={{ width: 86 }}>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {project.goods.map((row, index) => (
+          <tr
+            key={row.uid}
+            {...drag.rowProps(index, focusUid === row.uid ? 'flash' : '')}
+            data-search-uid={row.uid}
+          >
+            <OrderCell index={index} drag={drag} />
+            <td>
+              <input
+                value={row.id}
+                placeholder="例如：GOOD_01"
+                title="商品ID（导出「商品」子表的第一列行名）"
+                onChange={(event) => onUpdate(row.uid, { id: event.target.value })}
+              />
+            </td>
+            <td>
+              <GoodsItemSelect
+                items={project.items}
+                value={row.itemUid}
+                label="物品ID"
+                title="物品ID（下拉展示物品表里的物品名称）"
+                placeholder="（未选物品）"
+                onChange={(itemUid) => onUpdate(row.uid, { itemUid })}
+              />
+            </td>
+            <td>
+              <GoodsNumberInput
+                value={row.groupQuantity}
+                title="每组数量（整数）"
+                onChange={(groupQuantity) => onUpdate(row.uid, { groupQuantity })}
+              />
+            </td>
+            <td>
+              <GoodsNumberInput
+                value={row.groupPrice}
+                title="每组价格（整数）"
+                onChange={(groupPrice) => onUpdate(row.uid, { groupPrice })}
+              />
+            </td>
+            <td>
+              <GoodsNumberInput
+                value={row.maxGroups}
+                title="可购组数（整数）"
+                onChange={(maxGroups) => onUpdate(row.uid, { maxGroups })}
+              />
+            </td>
+            <td>
+              <GoodsItemSelect
+                items={project.items}
+                value={row.currencyItemUid}
+                label="货币物品ID"
+                title="货币物品ID（新增商品时默认选类型为「货币」的首个物品）"
+                placeholder="（未选货币物品）"
+                onChange={(currencyItemUid) => onUpdate(row.uid, { currencyItemUid })}
+              />
+            </td>
+            <td>
+              <button type="button" onClick={() => onRemove(row.uid)}>
+                删除
+              </button>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 /**
  * 物品类型配置表：显示名称给物品表的下拉用，导出名称写进「物品」子表与本地化表。
  */
@@ -659,6 +807,11 @@ interface Props {
   onAddItemType: () => void;
   onRemoveItemType: (uid: string) => void;
   onUpdateItemType: (uid: string, patch: Partial<GasOptionRow>) => void;
+  /** 商品表的新增 / 删除 / 修改 / 排序（物品页用） */
+  onAddGoods?: () => void;
+  onRemoveGoods?: (uid: string) => void;
+  onUpdateGoods?: (uid: string, patch: Partial<GoodsRow>) => void;
+  onReorderGoods?: (from: number, to: number) => void;
   /** 剧情里的指令目标候选（物品的使用效果用） */
   commandTargets?: CommandTargets;
   /** 表格行拖拽排序 */
@@ -688,27 +841,127 @@ export function LookupEditor({
   onAddItemType,
   onRemoveItemType,
   onUpdateItemType,
+  onAddGoods,
+  onRemoveGoods,
+  onUpdateGoods,
+  onReorderGoods,
   commandTargets,
   focusUid = null,
   assets,
   onRenameAsset,
 }: Props) {
+  const [itemPage, setItemPage] = useRememberedChoice<'config' | 'goods'>(
+    'items:page',
+    'config',
+  );
   const editorRef = useScrollMemory(`lookup:${kind}`);
+  const goodsRef = useScrollMemory('lookup:items:goods');
   const rows = project[kind];
   const meta = TITLES[kind];
   const categoryMeta = meta.category;
 
+  // 搜索 / 校验跳过来的是物品表的某一行：切回「物品配置」页再滚过去
+  useEffect(() => {
+    if (kind !== 'items' || focusUid === null) return;
+    if (project.items.some((row) => row.uid === focusUid)) setItemPage('config');
+  }, [focusUid, kind]);
+
+  if (kind === 'items') {
+    return (
+      <div className="battle-body">
+        <aside className="battle-side" aria-label="物品子模块">
+          <button
+            type="button"
+            className={itemPage === 'config' ? 'battle-nav active' : 'battle-nav'}
+            aria-label="物品配置"
+            onClick={() => setItemPage('config')}
+          >
+            物品配置
+            <span className="count">{project.items.length}</span>
+          </button>
+          <button
+            type="button"
+            className={itemPage === 'goods' ? 'battle-nav active' : 'battle-nav'}
+            aria-label="商品"
+            onClick={() => setItemPage('goods')}
+          >
+            商品
+            <span className="count">{project.goods.length}</span>
+          </button>
+        </aside>
+
+        <div className="battle-main">
+          {itemPage === 'config' ? (
+            <div className="editor" ref={editorRef}>
+              <ItemTypeTable
+                rows={project.itemTypes}
+                onAdd={onAddItemType}
+                onRemove={onRemoveItemType}
+                onUpdate={onUpdateItemType}
+              />
+
+              <div className="editor-head">
+                <h2>{meta.title}</h2>
+                <span className="hint">{meta.hint}</span>
+                <button type="button" className="primary" onClick={() => onAdd(kind)}>
+                  ＋ 新增一行
+                </button>
+              </div>
+
+              {rows.length === 0 ? (
+                <div className="empty-state">
+                  还没有数据。先在这里建好，写剧情时指令和条件的下拉框才有内容可选。
+                </div>
+              ) : (
+                <LookupRowsTable
+                  kind={kind}
+                  project={project}
+                  rows={rows}
+                  onUpdate={onUpdate}
+                  onRemove={onRemove}
+                  onReorder={onReorder}
+                  focusUid={focusUid}
+                  assets={assets}
+                  onRenameAsset={onRenameAsset}
+                  commandTargets={commandTargets}
+                />
+              )}
+            </div>
+          ) : (
+            <div className="editor" ref={goodsRef}>
+              <div className="editor-head">
+                <h2>商品表</h2>
+                <span className="hint">
+                  每行一条商品，导出「商品」子表时：商品ID写第一列行名，物品ID / 货币物品ID
+                  写物品表里的物品 ID，数量 / 价格 / 可购组数写整数；新增商品的货币默认选第一个类型为「货币」的物品。
+                </span>
+                <button type="button" className="primary" onClick={() => onAddGoods?.()}>
+                  ＋ 新增商品
+                </button>
+              </div>
+
+              {project.goods.length === 0 ? (
+                <div className="empty-state">
+                  还没有商品。先添加商品，商品表里可以从物品表选物品与货币。
+                </div>
+              ) : (
+                <GoodsTable
+                  project={project}
+                  onRemove={(uid) => onRemoveGoods?.(uid)}
+                  onUpdate={(uid, patch) => onUpdateGoods?.(uid, patch)}
+                  onReorder={(from, to) => onReorderGoods?.(from, to)}
+                  focusUid={focusUid}
+                />
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="editor" ref={editorRef}>
-      {kind === 'items' && (
-        <ItemTypeTable
-          rows={project.itemTypes}
-          onAdd={onAddItemType}
-          onRemove={onRemoveItemType}
-          onUpdate={onUpdateItemType}
-        />
-      )}
-
       {categoryMeta !== undefined && (
         <AssetCategoryTable
           title={categoryMeta.title}

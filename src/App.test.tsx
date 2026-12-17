@@ -725,7 +725,7 @@ describe('界面冒烟测试', () => {
     });
   });
 
-  it('物品表有物品类型 / 物品图标 / 物品价格 / 物品详情 / 使用效果，改物品详情写回项目', async () => {
+  it('物品配置：有物品类型 / 物品图标 / 物品详情 / 使用效果（没有物品价格），改物品详情写回项目', async () => {
     const project = createEmptyProject();
     project.items = [{ uid: 'i1', id: 'Item_Coin', name: '金币', description: '通用货币' }];
     const host = seedProjectFile(JSON.stringify(project));
@@ -737,7 +737,7 @@ describe('界面冒烟测试', () => {
     // 物品类型配置表的表头也叫「物品类型」，和物品表的列名各出现一次
     expect(screen.getAllByText('物品类型')).toHaveLength(2);
     expect(screen.getAllByText('物品图标').length).toBeGreaterThan(0);
-    expect(screen.getByText('物品价格')).toBeTruthy();
+    expect(screen.queryByText('物品价格')).toBeNull();
     expect(screen.getByText('物品详情')).toBeTruthy();
     expect(screen.getByText('使用效果')).toBeTruthy();
     expect(screen.queryByDisplayValue('PIC_Item_Coin')).toBeNull();
@@ -753,7 +753,7 @@ describe('界面冒烟测试', () => {
     expect(saved.items[0].description).toBe('到处都能用');
   });
 
-  it('物品页：类型配置表在物品表上方，新增类型能选进物品行；价格取整；使用效果按指令字典填写', async () => {
+  it('物品配置：类型配置表在物品表上方，新增类型能选进物品行；使用效果按指令字典填写', async () => {
     const project = createEmptyProject();
     project.commands.push({
       uid: 'cmd-bag',
@@ -787,7 +787,8 @@ describe('界面冒烟测试', () => {
     // 物品类型配置表在物品表上方
     const tables = [...editor.querySelectorAll('table.lines')] as HTMLElement[];
     expect(tables[0]).toBe(config.querySelector('table.lines'));
-    expect(tables[1].textContent).toContain('物品价格');
+    expect(tables[1].textContent).toContain('物品名称');
+    expect(tables[1].textContent).not.toContain('物品价格');
 
     fireEvent.click(within(config).getByText('＋ 新增物品类型'));
     expect(config.querySelectorAll('tbody tr')).toHaveLength(5);
@@ -823,17 +824,6 @@ describe('界面冒烟测试', () => {
       },
       { timeout: 3000 },
     );
-
-    const price = within(itemRow()).getByTitle('物品价格（整数）') as HTMLInputElement;
-    fireEvent.change(price, { target: { value: '1.9' } });
-    await waitFor(
-      () => {
-        const saved = JSON.parse(host.disk.get(DEFAULT_PROJECT_PATH) ?? '{}');
-        expect(saved.items[0].price).toBe(1);
-      },
-      { timeout: 3000 },
-    );
-    expect(price.value).toBe('1');
 
     // 使用效果就是指令列表：选主指令 → 必填下拉的默认项直接写进文本，存回物品行
     fireEvent.click(within(itemRow()).getByText('＋ 新增使用效果'));
@@ -873,6 +863,108 @@ describe('界面冒烟测试', () => {
       },
       { timeout: 3000 },
     );
+  });
+
+  it('物品模块：原界面进「物品配置」，新增「商品」子模块；物品 / 货币下拉显示物品名称，货币默认选首个「货币」类型物品', async () => {
+    const project = createEmptyProject();
+    const currencyType = project.itemTypes.find((type) => type.name === '货币')!;
+    const propType = project.itemTypes.find((type) => type.name === '道具')!;
+    project.items = [
+      { uid: 'i-prop', id: 'Item_Prop', name: '测试道具', itemTypeUid: propType.uid },
+      { uid: 'i-gold', id: 'Item_Gold', name: '金币', itemTypeUid: currencyType.uid },
+      { uid: 'i-gem', id: 'Item_Gem', name: '钻石', itemTypeUid: currencyType.uid },
+    ];
+    const host = seedProjectFile(JSON.stringify(project));
+
+    const { container } = await renderApp();
+    fireEvent.click(within(rail()).getByText('物品'));
+
+    expect(screen.getByRole('heading', { name: '物品表' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '物品配置' }).className).toContain('active');
+    expect(screen.getByRole('button', { name: '商品' }).className).not.toContain('active');
+
+    fireEvent.click(screen.getByRole('button', { name: '商品' }));
+    expect(screen.getByRole('heading', { name: '商品表' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '商品' }).className).toContain('active');
+    expect(screen.queryByText('物品名称')).toBeNull();
+    expect(screen.getByText('还没有商品。先添加商品，商品表里可以从物品表选物品与货币。')).toBeTruthy();
+
+    fireEvent.click(screen.getByText('＋ 新增商品'));
+    const row = () => container.querySelector('.goods-table tbody tr') as HTMLElement;
+    const itemSelect = () => within(row()).getByLabelText('物品ID') as HTMLSelectElement;
+    const currencySelect = () =>
+      within(row()).getByLabelText('货币物品ID') as HTMLSelectElement;
+    const numberInput = (title: string) =>
+      within(row()).getByTitle(title) as HTMLInputElement;
+
+    expect([...itemSelect().options].map((option) => option.textContent)).toEqual([
+      '（未选物品）',
+      '测试道具',
+      '金币',
+      '钻石',
+    ]);
+    expect([...currencySelect().options].map((option) => option.textContent)).toEqual([
+      '（未选货币物品）',
+      '测试道具',
+      '金币',
+      '钻石',
+    ]);
+    // 新增行的货币默认选物品表里第一个类型为「货币」的物品
+    expect(currencySelect().value).toBe('i-gold');
+    expect(itemSelect().value).toBe('');
+    await waitFor(
+      () => {
+        const saved = JSON.parse(host.disk.get(DEFAULT_PROJECT_PATH) ?? '{}');
+        expect(saved.goods[0]).toMatchObject({
+          id: 'GOOD_1',
+          itemUid: '',
+          groupQuantity: 0,
+          groupPrice: 0,
+          maxGroups: 0,
+          currencyItemUid: 'i-gold',
+        });
+      },
+      { timeout: 3000 },
+    );
+
+    fireEvent.change(itemSelect(), { target: { value: 'i-prop' } });
+    fireEvent.change(currencySelect(), { target: { value: 'i-gem' } });
+    fireEvent.change(numberInput('每组数量（整数）'), { target: { value: '5.9' } });
+    fireEvent.change(numberInput('每组价格（整数）'), { target: { value: '10.9' } });
+    fireEvent.change(numberInput('可购组数（整数）'), { target: { value: '-1' } });
+    expect(numberInput('每组数量（整数）').value).toBe('5');
+    expect(numberInput('每组价格（整数）').value).toBe('10');
+    await waitFor(
+      () => {
+        const saved = JSON.parse(host.disk.get(DEFAULT_PROJECT_PATH) ?? '{}');
+        expect(saved.goods[0]).toMatchObject({
+          id: 'GOOD_1',
+          itemUid: 'i-prop',
+          groupQuantity: 5,
+          groupPrice: 10,
+          maxGroups: -1,
+          currencyItemUid: 'i-gem',
+        });
+      },
+      { timeout: 3000 },
+    );
+
+    // 切回「物品配置」：原来的物品表与类型配置表还在
+    fireEvent.click(screen.getByRole('button', { name: '物品配置' }));
+    expect(screen.getByRole('heading', { name: '物品表' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: '商品表' })).toBeNull();
+    expect(screen.getByDisplayValue('测试道具')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '商品' }));
+    fireEvent.click(within(row()).getByText('删除'));
+    await waitFor(
+      () => {
+        const saved = JSON.parse(host.disk.get(DEFAULT_PROJECT_PATH) ?? '{}');
+        expect(saved.goods).toEqual([]);
+      },
+      { timeout: 3000 },
+    );
+    expect(screen.getByText('还没有商品。先添加商品，商品表里可以从物品表选物品与货币。')).toBeTruthy();
   });
 
   it('新增章节会出现在侧边栏', async () => {
@@ -2849,6 +2941,7 @@ describe('导出模块', () => {
       '图片',
       '音频',
       '物品',
+      '商品',
       '文本框',
       '字体',
       'GASGameplayTags',
@@ -2918,6 +3011,7 @@ describe('导出模块', () => {
       '图片',
       '音频',
       '物品',
+      '商品',
       '文本框',
       '字体',
       'GASGameplayTags',
@@ -2948,6 +3042,7 @@ describe('导出模块', () => {
       '图片',
       '音频',
       '物品',
+      '商品',
       '文本框',
       '字体',
       'GASGameplayTags',

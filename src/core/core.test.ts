@@ -259,6 +259,7 @@ describe('导出：跳到首句与跳到段落', () => {
       ],
       items: [],
       itemTypes: [],
+      goods: [],
       quests: [],
       images: [],
       imageCategories: [],
@@ -436,6 +437,7 @@ describe('导出：指令里指向对话行的目标翻译成对话 ID', () => {
       ],
       items: [],
       itemTypes: [],
+      goods: [],
       quests: [],
       images: [],
       imageCategories: [],
@@ -539,6 +541,7 @@ describe('导出：特殊演出效果', () => {
       commands: [commandDef('指令', '其他', '特殊', [paramDef('特殊指令ID', 'text')])],
       items: [],
       itemTypes: [],
+      goods: [],
       quests: [],
       images: [],
       imageCategories: [],
@@ -640,6 +643,7 @@ describe('导出三张表', () => {
       ],
       items: [],
       itemTypes: [],
+      goods: [],
       quests: [],
       images: [],
       imageCategories: [],
@@ -1155,13 +1159,12 @@ describe('导出三张表', () => {
         descriptionEn: 'Common currency',
         descriptionJa: '',
         itemTypeUid: 't-coin',
-        price: 10,
         effects: [
           '背包||物品:i1;运算符:=;数量:5',
           '背包||物品:Item_Coin;运算符:+;数量:1',
         ],
       },
-      { uid: 'i2', id: '', name: '没 ID 的物品', price: 3, effects: [] },
+      { uid: 'i2', id: '', name: '没 ID 的物品', effects: [] },
     ];
 
     const rows = buildItemRows(project);
@@ -1170,7 +1173,6 @@ describe('导出三张表', () => {
       '物品名称',
       '物品类型',
       '物品图标',
-      '物品价格',
       '物品详情',
       '使用效果',
     ]);
@@ -1179,7 +1181,6 @@ describe('导出三张表', () => {
       'TXT_ItemName_Item_Coin',
       'TXT_ItemType_货币',
       'PIC_Item_Coin',
-      '10',
       'TXT_ItemInfo_Item_Coin',
       formatArrayLiteral([
         '背包||物品:Item_Coin;运算符:=;数量:5',
@@ -1187,7 +1188,7 @@ describe('导出三张表', () => {
       ]),
     ]);
     // 没填物品 ID 的行拼不出文本 key 与图标，原样写文字、其余留空
-    expect(rows[2]).toEqual(['', '没 ID 的物品', '', '', '3', '', '']);
+    expect(rows[2]).toEqual(['', '没 ID 的物品', '', '', '', '']);
 
     const locale = buildRows(project).locale;
     expect(locale).toContainEqual(['TXT_ItemType_货币', '货币', 'Currency', '通貨']);
@@ -1212,6 +1213,7 @@ describe('导出三张表', () => {
       '图片',
       '音频',
       '物品',
+      '商品',
       '文本框',
       '字体',
       'GASGameplayTags',
@@ -1235,6 +1237,15 @@ describe('导出三张表', () => {
 
     const locale = workbook.getWorksheet('本地化');
     expect(locale?.getRow(2).getCell(2).value).toBe('你好');
+    expect(workbook.getWorksheet('商品')?.getRow(1).values).toEqual([
+      undefined,
+      '---',
+      '物品ID',
+      '每组数量',
+      '每组价格',
+      '可购组数',
+      '货币物品ID',
+    ]);
   });
 
   it('备注只在软件里显示，不进任何一张导出表', () => {
