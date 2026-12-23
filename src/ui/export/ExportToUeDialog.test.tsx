@@ -9,6 +9,8 @@ import type {
   UnrealImportReport,
   UnrealImportRequest,
   UnrealNodeInfo,
+  UnrealRepairProgress,
+  UnrealRepairReport,
 } from '../../core/host';
 import { createEmptyProject } from '../../state/operations';
 import { DEFAULT_UNREAL_PREFS } from '../../state/prefs';
@@ -140,6 +142,8 @@ function makeUnreal(overrides: Partial<UnrealApi> = {}): UnrealApi {
       },
     })),
     onImportProgress: vi.fn(() => () => undefined),
+    repairAndPackage: vi.fn(async () => ({ ok: true, packaged: true, items: [] })),
+    onRepairProgress: vi.fn(() => () => undefined),
     pickUproject: vi.fn(async () => null),
     pickAssetFolder: vi.fn(async () => null),
     listAssets: vi.fn(async () => ({ ok: true, files: [] })),
@@ -182,6 +186,7 @@ describe('导出到 UE 弹窗', () => {
     expect(screen.getByText(/先去「导出 → Unreal导入设置」里点「检测连接」/)).toBeTruthy();
     expect((screen.getByRole('button', { name: '导入' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: '全量导入' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: '修复结构体并打包' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('把素材的新增 / 未变统计摊出来', () => {
@@ -270,5 +275,76 @@ describe('导出到 UE 弹窗', () => {
     await screen.findByRole('button', { name: '完成' });
     fireEvent.click(screen.getByRole('button', { name: '完成' }));
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('点「修复结构体并打包」时显示修复进度，完成后列出结果', async () => {
+    let push: ((progress: UnrealRepairProgress) => void) | null = null;
+    let resolve: ((report: UnrealRepairReport) => void) | null = null;
+    const unreal = makeUnreal({
+      onRepairProgress: (listener) => {
+        push = listener;
+        return () => undefined;
+      },
+      repairAndPackage: vi.fn(
+        (): Promise<UnrealRepairReport> =>
+          new Promise((done) => {
+            resolve = done;
+          }),
+      ),
+    });
+    renderDialog({ unreal });
+
+    fireEvent.click(screen.getByRole('button', { name: '修复结构体并打包' }));
+    await waitFor(() => expect(unreal.repairAndPackage).toHaveBeenCalledWith(PREFS.uprojectPath));
+    await waitFor(() => expect(push).not.toBeNull());
+
+    push!({
+      phase: 'repair',
+      status: 'running',
+      current: 1,
+      total: 2,
+      label: '/Game/GameContent/BP/Image/FL_Image',
+    });
+    expect(await screen.findByText('修复报错结构体')).toBeTruthy();
+    expect(screen.getByText(/正在重新编译并保存：/).textContent).toContain(
+      '/Game/GameContent/BP/Image/FL_Image',
+    );
+    expect(document.querySelector('.import-progress-head')?.textContent).toContain('1 / 2');
+
+    resolve!({
+      ok: true,
+      packaged: true,
+      items: [
+        {
+          assetPath: '/Game/GameContent/BP/Image/FL_Image',
+          ok: true,
+          detail: '已重新编译并保存',
+        },
+      ],
+      logPath: 'C:/Logs/Cook-1.txt',
+    });
+    expect(await screen.findByText('已重新编译并保存')).toBeTruthy();
+    expect(screen.getByText('已修复')).toBeTruthy();
+    expect(screen.getByText('打包成功（Win64 Shipping），产物在工程目录的 Pak 文件夹里。')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '完成' })).toBeTruthy();
+  });
+
+  it('修复失败时把失败原因列出来', async () => {
+    const unreal = makeUnreal({
+      repairAndPackage: vi.fn(async () => ({
+        ok: false,
+        packaged: false,
+        items: [
+          { assetPath: '/Game/GameContent/BP/Image/FL_Image', ok: false, detail: '保存失败' },
+        ],
+        message: '没修复成功，先不打包。',
+      })),
+    });
+    renderDialog({ unreal });
+
+    fireEvent.click(screen.getByRole('button', { name: '修复结构体并打包' }));
+    expect(await screen.findByText('没修复成功，先不打包。')).toBeTruthy();
+    expect(screen.getByText('保存失败')).toBeTruthy();
+    expect(screen.getByText('失败')).toBeTruthy();
   });
 });

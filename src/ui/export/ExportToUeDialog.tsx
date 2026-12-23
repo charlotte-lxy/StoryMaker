@@ -6,6 +6,8 @@ import type {
   UnrealImportFontFamily,
   UnrealImportProgress,
   UnrealImportReport,
+  UnrealRepairProgress,
+  UnrealRepairReport,
 } from '../../core/host';
 import {
   candidatesToImport,
@@ -73,7 +75,11 @@ export function ExportToUeDialog({ project, prefs, host, library, connection, on
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<UnrealImportProgress | null>(null);
   const [report, setReport] = useState<UnrealImportReport | null>(null);
+  const [repairing, setRepairing] = useState(false);
+  const [repairProgress, setRepairProgress] = useState<UnrealRepairProgress | null>(null);
+  const [repairReport, setRepairReport] = useState<UnrealRepairReport | null>(null);
   const [markerVersion, setMarkerVersion] = useState(0);
+  const busy = running || repairing;
 
   const folder = prefs.assetFolder.trim();
   const imageResolved = useMemo(
@@ -129,17 +135,23 @@ export function ExportToUeDialog({ project, prefs, host, library, connection, on
     return unreal.onImportProgress((event) => setProgress(event));
   }, [unreal]);
 
+  useEffect(() => {
+    if (unreal === undefined) return;
+    return unreal.onRepairProgress((event) => setRepairProgress(event));
+  }, [unreal]);
+
   // Esc 关闭：导入中不让关，免得关到一半不知道导完没有
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && !running) onClose();
+      if (event.key === 'Escape' && !busy) onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose, running]);
+  }, [onClose, busy]);
 
   const connected = connection.status === 'online';
-  const canImport = connected && unreal !== undefined && !running;
+  const canImport = connected && unreal !== undefined && !busy;
+  const canRepair = canImport;
   const hasChanges =
     candidatesToImport(imageChanges).length +
       candidatesToImport(soundChanges).length +
@@ -161,6 +173,7 @@ export function ExportToUeDialog({ project, prefs, host, library, connection, on
     setRunning(true);
     setReport(null);
     setProgress(null);
+    setRepairReport(null);
     try {
       const response = await unreal.runImport({
         uprojectPath: prefs.uprojectPath,
@@ -227,10 +240,32 @@ export function ExportToUeDialog({ project, prefs, host, library, connection, on
     }
   };
 
+  const startRepairAndPack = async (): Promise<void> => {
+    if (unreal === undefined) return;
+    setRepairing(true);
+    setRepairReport(null);
+    setRepairProgress(null);
+    setReport(null);
+    try {
+      const response = await unreal.repairAndPackage(prefs.uprojectPath);
+      setRepairReport(response);
+    } catch (error) {
+      setRepairReport({
+        ok: false,
+        packaged: false,
+        items: [],
+        message: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      setRepairing(false);
+      setRepairProgress(null);
+    }
+  };
+
   const failures = report === null ? [] : report.items.filter((item) => !item.ok);
 
   return (
-    <div className="modal-mask" onClick={running ? undefined : onClose}>
+    <div className="modal-mask" onClick={busy ? undefined : onClose}>
       <div
         className="modal export-ue-modal"
         role="dialog"
@@ -320,6 +355,19 @@ export function ExportToUeDialog({ project, prefs, host, library, connection, on
               先导素材，全部成功后再导字体与数据表；字体失败只记一条，不影响数据表。
             </span>
           </div>
+          <div className="import-actions repair-actions">
+            <button
+              type="button"
+              disabled={!canRepair}
+              onClick={() => void startRepairAndPack()}
+              title="按上次打包日志找出报 Unknown structure 的蓝图，重新编译保存后直接打包到工程目录的 Pak"
+            >
+              修复结构体并打包
+            </button>
+            <span className="hint">
+              打包报结构体错时点这个：重新编译保存上次报错的蓝图，再打 Win64 Shipping 包。
+            </span>
+          </div>
 
           {running && (
             <>
@@ -365,13 +413,104 @@ export function ExportToUeDialog({ project, prefs, host, library, connection, on
               )}
             </>
           )}
+
+          {repairing && (
+            <>
+              <h3 className="export-ue-section">修复并打包</h3>
+              <RepairProgressBar progress={repairProgress} />
+            </>
+          )}
+
+          {repairReport !== null && (
+            <>
+              <h3 className="export-ue-section">修复并打包结果</h3>
+              {repairReport.message !== undefined && (
+                <div className="field-error">{repairReport.message}</div>
+              )}
+              {repairReport.items.length === 0 && repairReport.ok && (
+                <div className="hint">上次打包日志里没有报 Unknown structure 的蓝图，已直接打包成功。</div>
+              )}
+              {repairReport.items.length > 0 && (
+                <div className="battle-table-wrap export-ue-result">
+                  <table className="lines battle-table">
+                    <thead>
+                      <tr>
+                        <th style={{ width: 320 }}>报错蓝图</th>
+                        <th style={{ width: 60 }}>结果</th>
+                        <th>说明</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {repairReport.items.map((item) => (
+                        <tr key={item.assetPath}>
+                          <td>{item.assetPath}</td>
+                          <td>{item.ok ? '已修复' : <span className="field-error">失败</span>}</td>
+                          <td>{item.detail}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {repairReport.packaged && repairReport.ok && (
+                <div className="hint">打包成功（Win64 Shipping），产物在工程目录的 Pak 文件夹里。</div>
+              )}
+              {repairReport.logPath !== undefined && (
+                <div className="hint">打包日志：{repairReport.logPath}</div>
+              )}
+            </>
+          )}
         </div>
         <footer>
-          <button type="button" className="primary" disabled={running} onClick={onClose}>
-            {report !== null ? '完成' : '关闭'}
+          <button type="button" className="primary" disabled={busy} onClick={onClose}>
+            {report !== null || repairReport !== null ? '完成' : '关闭'}
           </button>
         </footer>
       </div>
+    </div>
+  );
+}
+
+function RepairProgressBar({ progress }: { progress: UnrealRepairProgress | null }) {
+  if (progress === null) {
+    return <div className="hint">正在连接编辑器并读取上次的打包日志…</div>;
+  }
+  if (progress.phase === 'repair') {
+    const current = progress.current ?? 0;
+    const total = progress.total ?? 0;
+    const completed = progress.status === 'running' ? Math.max(0, current - 1) : current;
+    const percent = total === 0 ? 0 : Math.round((completed / total) * 100);
+    return (
+      <div className="import-progress">
+        <div className="import-progress-head">
+          <strong>修复报错结构体</strong>
+          <span>
+            {current} / {total}
+          </span>
+        </div>
+        <div className="progress-track">
+          <div
+            className={`progress-fill${progress.status === 'failed' ? ' failed' : ''}`}
+            style={{ width: `${percent}%` }}
+          />
+        </div>
+        <div className="hint import-progress-label">
+          {progress.status === 'running'
+            ? '正在重新编译并保存：'
+            : progress.status === 'ok'
+              ? '已修复：'
+              : '修复失败：'}
+          {progress.label}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="import-progress">
+      <div className="import-progress-head">
+        <strong>打包（Win64 Shipping）</strong>
+      </div>
+      <div className="hint import-progress-label">{progress.label}</div>
     </div>
   );
 }

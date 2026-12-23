@@ -153,6 +153,36 @@ export interface UnrealImportProgress {
   status: 'running' | 'ok' | 'failed';
 }
 
+/** 修复结构体并打包的进度 */
+export interface UnrealRepairProgress {
+  phase: 'repair' | 'package';
+  status: 'running' | 'ok' | 'failed';
+  /** 修复阶段：第几项 / 共几项；打包阶段没有 */
+  current?: number;
+  total?: number;
+  /** 正在处理的资产路径，或打包日志里最新的一条进度 */
+  label: string;
+}
+
+/** 一个报错蓝图的修复结果 */
+export interface UnrealRepairItem {
+  assetPath: string;
+  ok: boolean;
+  detail: string;
+}
+
+export interface UnrealRepairReport {
+  /** 打包成功（修复失败时不算成功） */
+  ok: boolean;
+  /** 从上次打包日志里找出来的报错蓝图，逐个重新编译并保存的结果 */
+  items: UnrealRepairItem[];
+  /** 是否真的跑了打包 */
+  packaged: boolean;
+  /** 打包日志路径 */
+  logPath?: string;
+  message?: string;
+}
+
 /** 素材文件夹里的文件分三类：图片进 Image/、音效进 Sound/、字体进 Fonts/ */
 export type AssetKind = 'image' | 'sound' | 'font';
 
@@ -231,6 +261,10 @@ export interface UnrealApi {
   runImport: (request: UnrealImportRequest) => Promise<UnrealImportReport>;
   /** 订阅导入进度；返回取消订阅的函数 */
   onImportProgress: (listener: (progress: UnrealImportProgress) => void) => () => void;
+  /** 修复上次打包日志里报 Unknown structure 的蓝图，然后直接打包 */
+  repairAndPackage: (uprojectPath: string) => Promise<UnrealRepairReport>;
+  /** 订阅修复 / 打包进度；返回取消订阅的函数 */
+  onRepairProgress: (listener: (progress: UnrealRepairProgress) => void) => () => void;
   /** 挑 .uproject 文件；取消返回 null */
   pickUproject: () => Promise<string | null>;
   /** 挑素材文件夹；取消返回 null */
@@ -377,6 +411,10 @@ export interface DesktopBridge {
   unrealImport?: (request: UnrealImportRequest) => Promise<UnrealImportReport>;
   unrealImportProgress?: (
     listener: (progress: UnrealImportProgress) => void,
+  ) => () => void;
+  unrealRepairAndPackage?: (uprojectPath: string) => Promise<UnrealRepairReport>;
+  unrealRepairProgress?: (
+    listener: (progress: UnrealRepairProgress) => void,
   ) => () => void;
   unrealPickUproject?: () => Promise<string | null>;
   unrealPickAssetFolder?: () => Promise<string | null>;
@@ -583,12 +621,16 @@ function desktopHost(bridge: DesktopBridge): HostApi {
     bridge.unrealRemoveAsset !== undefined &&
     bridge.unrealRenameAsset !== undefined &&
     bridge.unrealReadAsset !== undefined &&
-    bridge.unrealWriteAsset !== undefined
+    bridge.unrealWriteAsset !== undefined &&
+    bridge.unrealRepairAndPackage !== undefined &&
+    bridge.unrealRepairProgress !== undefined
       ? {
           discover: (uprojectPath, timeoutMs) => bridge.unrealDiscover!(uprojectPath, timeoutMs),
           queryCatalog: (uprojectPath) => bridge.unrealQueryCatalog!(uprojectPath),
           runImport: (request) => bridge.unrealImport!(request),
           onImportProgress: (listener) => bridge.unrealImportProgress!(listener),
+          repairAndPackage: (uprojectPath) => bridge.unrealRepairAndPackage!(uprojectPath),
+          onRepairProgress: (listener) => bridge.unrealRepairProgress!(listener),
           pickUproject: () => bridge.unrealPickUproject!(),
           pickAssetFolder: () => bridge.unrealPickAssetFolder!(),
           listAssets: (folder) => bridge.unrealListAssets!(folder),

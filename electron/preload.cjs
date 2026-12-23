@@ -59,6 +59,17 @@ contextBridge.exposeInMainWorld('storymakerDesktop', {
     return () => ipcRenderer.removeListener('unreal:import-progress', listener);
   },
 
+  /** 修复上次打包日志里报结构体错的蓝图后直接打包；返回修复与打包结果 */
+  unrealRepairAndPackage: (uprojectPath) =>
+    ipcRenderer.invoke('unreal:repair-and-package', uprojectPath),
+
+  /** 修复 / 打包进度；返回取消订阅的函数 */
+  unrealRepairProgress: (callback) => {
+    const listener = (_event, progress) => callback(progress);
+    ipcRenderer.on('unreal:repair-progress', listener);
+    return () => ipcRenderer.removeListener('unreal:repair-progress', listener);
+  },
+
   /** 挑 .uproject 文件；取消返回 null */
   unrealPickUproject: () => ipcRenderer.invoke('unreal:pick-uproject'),
 

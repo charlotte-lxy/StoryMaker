@@ -48,6 +48,8 @@ function makeUnreal(overrides: Partial<UnrealApi> = {}): UnrealApi {
     pickUproject: vi.fn(async () => null),
     pickAssetFolder: vi.fn(async () => null),
     onImportProgress: vi.fn(() => () => undefined),
+    repairAndPackage: vi.fn(async () => ({ ok: true, packaged: true, items: [] })),
+    onRepairProgress: vi.fn(() => () => undefined),
     listAssets: vi.fn(async () => ({ ok: true, files: [] })),
     uploadAsset: vi.fn(async () => ({ ok: true })),
     removeAsset: vi.fn(async () => ({ ok: true })),

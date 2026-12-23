@@ -14,6 +14,7 @@ const path = require('node:path');
 const updateCore = require('./update-core.cjs');
 const { UnrealRemoteSession } = require('./unreal-remote.cjs');
 const { runImport } = require('./unreal-import.cjs');
+const { repairAndPackage } = require('./unreal-package.cjs');
 const unrealAssets = require('./unreal-assets.cjs');
 const { queryUnrealCatalog } = require('./unreal-query.cjs');
 const godotBridge = require('./godot-bridge.cjs');
@@ -434,6 +435,48 @@ ipcMain.handle('unreal:import', async (event, request) => {
     };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : String(error) };
+  }
+});
+
+/** 修掉上次打包日志里报 Unknown structure 的蓝图，再跑一次 Win64 Shipping 打包 */
+ipcMain.handle('unreal:repair-and-package', async (event, uprojectPath) => {
+  try {
+    const session = getUnrealSession();
+    const nodes = await session.discover(3000);
+    if (nodes.length === 0) {
+      return { ok: false, packaged: false, items: [], message: NO_EDITOR_MESSAGE };
+    }
+
+    const node = pickNode(nodes, uprojectPath);
+    if (node === undefined) {
+      const found = nodes.map((item) => item.projectName || '（未命名）').join('、');
+      return {
+        ok: false,
+        packaged: false,
+        items: [],
+        message: `在线的编辑器里没有 ${projectNameOf(uprojectPath) || '目标工程'}，发现的是：${found}`,
+      };
+    }
+
+    const onProgress = (progress) => {
+      if (event.sender.isDestroyed()) return;
+      event.sender.send('unreal:repair-progress', progress);
+    };
+
+    return await repairAndPackage({
+      session,
+      nodeId: node.id,
+      uprojectPath: String(uprojectPath ?? ''),
+      engineRoot: node.engineRoot,
+      onProgress,
+    });
+  } catch (error) {
+    return {
+      ok: false,
+      packaged: false,
+      items: [],
+      message: error instanceof Error ? error.message : String(error),
+    };
   }
 });
 
